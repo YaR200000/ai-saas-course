@@ -11,7 +11,8 @@ from google import genai
 from google.genai import types
 
 from app.api import app
-from app.gemini_client import GeminiClient, GeminiFailure, GeminiSettings, SYSTEM_INSTRUCTION
+from app.ai_prompt import SYSTEM_INSTRUCTION
+from app.gemini_client import GeminiClient, GeminiFailure, GeminiSettings
 from app.schemas import GeminiAnalysis
 
 PROSE = {"summary": "Підсумок записаних операцій.", "risks": [], "advice": ["Перевірте облік витрат."]}
@@ -55,6 +56,9 @@ def transport_factory(monkeypatch):
 @pytest.mark.asyncio
 async def test_real_sdk_structured_config_and_no_private_schema(transport_factory):
     requests = []
+    payload = {"currency": "UAH", "total_income": "100.00",
+               "top_expense_categories": [{"category": "category_1", "amount": "25.00",
+                                           "share_percent": "100.00"}]}
     def handler(request):
         requests.append(request)
         body = json.loads(request.content)
@@ -64,14 +68,17 @@ async def test_real_sdk_structured_config_and_no_private_schema(transport_factor
         assert body["generationConfig"]["thinkingConfig"]["thinking_level"] == "LOW"
         assert body["generationConfig"]["responseMimeType"] == "application/json"
         schema = body["generationConfig"]["responseJsonSchema"]
+        assert schema == GeminiAnalysis.model_json_schema()
         assert set(schema["properties"]) == {"summary", "risks", "advice"}
         assert schema["additionalProperties"] is False
         assert "tools" not in body
         assert body["systemInstruction"]["parts"][0]["text"] == SYSTEM_INSTRUCTION
+        assert body["contents"][0]["parts"][0]["text"] == json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":"))
         return httpx.Response(200, json=sdk_response())
     client = transport_factory(handler)
     try:
-        result = await client.analyze({"currency": "UAH", "total_income": "100.00"})
+        result = await client.analyze(payload)
         assert result == GeminiAnalysis(**PROSE)
         assert len(requests) == 1
     finally:
