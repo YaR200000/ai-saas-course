@@ -23,6 +23,7 @@ from app.security import require_admin
 from app.transactions import create_transaction, delete_transaction
 from app.ai_analysis import AnalysisLimited, AnalysisLimiter, load_financial_snapshot
 from app.gemini_client import GeminiClient, GeminiFailure, GeminiSettings
+from app.chat_http import ChatRuntime, ChatResponse, chat_endpoint, failure, track_ai_request
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ async def lifespan(application: FastAPI):
     except Exception:
         raise RuntimeError("API database configuration is invalid.") from None
     application.state.gemini = None
+    application.state.chat_runtime = ChatRuntime()
     try:
         await check_schema_ready(engine)
         application.state.session_factory = create_session_factory(engine)
@@ -53,17 +55,39 @@ async def lifespan(application: FastAPI):
                 application.state.gemini = GeminiClient(key, settings)
             except Exception:
                 logger.error("ai_configuration_unavailable")
+            try:
+                settings = GeminiSettings.from_environment()
+                application.state.chat_runtime.configure(key, settings, application.state.session_factory)
+            except Exception:
+                logger.error("chat_configuration_unavailable")
         yield
     finally:
+        # Shield shutdown itself, not only compute: never dispose the engine
+        # while a cancelled HTTP caller's worker is still doing cleanup.
+        shutdown = asyncio.create_task(application.state.chat_runtime.aclose())
+        cancelled = False
         try:
-            gemini = getattr(application.state, "gemini", None)
-            if gemini is not None:
+            while not shutdown.done():
                 try:
-                    await gemini.aclose()
+                    await asyncio.shield(shutdown)
+                except asyncio.CancelledError:
+                    cancelled = True
                 except Exception:
-                    logger.error("ai_client_close_failed")
+                    break
+            if not shutdown.cancelled() and shutdown.exception() is not None:
+                logger.error("chat_shutdown_failed")
         finally:
-            await engine.dispose()
+            try:
+                gemini = getattr(application.state, "gemini", None)
+                if gemini is not None:
+                    try:
+                        await gemini.aclose()
+                    except Exception:
+                        logger.error("ai_client_close_failed")
+            finally:
+                await engine.dispose()
+        if cancelled:
+            raise asyncio.CancelledError
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -92,13 +116,13 @@ def is_local_request(request: Request) -> bool:
 @app.middleware("http")
 async def local_access(request: Request, call_next):
     if not is_local_request(request):
-        response = JSONResponse({"detail": "Local access only."}, status_code=403)
+        response = failure("forbidden", 403) if request.url.path == "/api/ai/chat" else JSONResponse({"detail": "Local access only."}, status_code=403)
     else:
         try:
             response = await call_next(request)
         except Exception:
             logger.error("transactions_api_failed")
-            response = JSONResponse({"detail": "Service unavailable."}, status_code=503)
+            response = failure("chat_unavailable", 503) if request.url.path == "/api/ai/chat" else JSONResponse({"detail": "Service unavailable."}, status_code=503)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
@@ -109,7 +133,12 @@ async def safe_validation_error(request, error):
     return JSONResponse({"detail": "Invalid request."}, status_code=422)
 
 
-@app.post("/api/ai/analyze-transactions", response_model=AiAnalysisResponse)
+app.add_api_route("/api/ai/chat", chat_endpoint, methods=["POST"], response_model=ChatResponse,
+                  dependencies=[Depends(track_ai_request)])
+
+
+@app.post("/api/ai/analyze-transactions", response_model=AiAnalysisResponse,
+          dependencies=[Depends(track_ai_request)])
 async def analyze_transactions(request: Request, admin=Depends(require_admin)):
     # Authentication precedes even body inspection and all financial reads.
     async for chunk in request.stream():
