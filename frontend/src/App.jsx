@@ -6,6 +6,7 @@ import TransactionComposer from './TransactionComposer.jsx';
 import AdminAccess from './AdminAccess.jsx';
 import DeleteTransactionDialog from './DeleteTransactionDialog.jsx';
 import AiAnalysisPanel from './AiAnalysisPanel.jsx';
+import AiChatPanel from './AiChatPanel.jsx';
 import { pageAfterDeletion, submissionGate } from './transactionForm.js';
 import { transactionListReducer } from './transactionList.js';
 
@@ -17,7 +18,16 @@ export default function App() {
   const loadTransactions = useCallback((page, signal) => getTransactionPage(page, signal, type), [type]);
   const [summaryVersion, setSummaryVersion] = useState(0);
   const [transactionsVersion, setTransactionsVersion] = useState(0);
-  const [password, setPassword] = useState('');
+  const [password, setPasswordValue] = useState('');
+  const [authGeneration, setAuthGeneration] = useState(0);
+  const [chatAuthError, setChatAuthError] = useState('');
+  const authIdentity = useRef(0);
+  const setPassword = (value) => {
+    authIdentity.current += 1;
+    setAuthGeneration(authIdentity.current);
+    setPasswordValue(value);
+    setChatAuthError('');
+  };
   const [adminPending, setAdminPending] = useState(false);
   const [financialRevision, setFinancialRevision] = useState(0);
   const [selected, setSelected] = useState(null);
@@ -91,9 +101,18 @@ export default function App() {
         <div className="balance-notice"><span className="info-icon" aria-hidden="true">i</span><p><strong>Баланс є розрахунковим.</strong> Це різниця облікованих доходів і витрат, а не залишок на банківському рахунку.</p></div>
         <section className="panel admin-panel" aria-label="Адміністративний доступ">
           <AdminAccess enabled={Boolean(password)} busy={adminPending} onPassword={setPassword} onExit={() => { setPassword(''); setSelected(null); }} />
+          {chatAuthError && <p className="notice-error" role="alert">{chatAuthError}</p>}
         </section>
         <AiAnalysisPanel password={password} pending={adminPending} runAdmin={runAdmin}
           onUnauthorized={() => setPassword('')} revision={financialRevision} />
+        <AiChatPanel key={authGeneration} password={password} pending={adminPending}
+          isCurrent={() => authIdentity.current === authGeneration}
+          onUnauthorized={() => {
+            if (authIdentity.current === authGeneration) {
+              setPassword('');
+              setChatAuthError('Неправильний пароль. Введіть його повторно.');
+            }
+          }} />
         <TransactionComposer onCreated={() => refresh(0)} onRefresh={() => refresh()}
           password={password} onUnauthorized={() => setPassword('')} pending={adminPending} runAdmin={runMutation}
           refreshFailed={summary.status === 'error' || transactions.status === 'error'} />
