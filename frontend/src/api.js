@@ -33,6 +33,102 @@ export class ApiError extends Error {
   }
 }
 
+const chatUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function validChatResponse(value, threadId = null) {
+  return Boolean(value && !Array.isArray(value) && Object.keys(value).length === 2 &&
+    Object.hasOwn(value, 'answer') && Object.hasOwn(value, 'thread_id') &&
+    typeof value.answer === 'string' && value.answer.trim() && [...value.answer].length <= 8000 &&
+    typeof value.thread_id === 'string' && chatUuid.test(value.thread_id) &&
+    (!threadId || value.thread_id.toLowerCase() === threadId.toLowerCase()));
+}
+
+const chatErrors = {
+  unauthorized: 'Неправильний пароль. Введіть його повторно.',
+  forbidden: 'Локальний захист відхилив запит. Відкрийте dashboard за локальною адресою.',
+  thread_not_found: 'Діалог недоступний або термін його пам’яті минув. Почніть новий діалог.',
+  chat_busy: 'AI-асистент ще зайнятий попереднім запитом. Зачекайте й надішліть повідомлення вручну.',
+  thread_busy: 'У цьому діалозі ще виконується запит. Зачекайте.',
+  request_too_large: 'Повідомлення завелике для сервера. Скоротіть його.',
+  context_limit: 'Досягнуто межі контексту. Почніть новий діалог.',
+  invalid_request: 'Перевірте повідомлення: від 1 до 4000 символів.',
+  invalid_message: 'Введіть непорожнє повідомлення до 4000 символів.',
+  rate_limited: 'Надто багато повідомлень. Зачекайте перед наступним надсиланням.',
+  provider_limited: 'Досягнуто ліміту AI-сервісу. Зачекайте перед наступним надсиланням.',
+  thread_quota: 'Досягнуто квоти діалогів. Зачекайте, поки завершиться термін їхньої пам’яті.',
+  authorization_unavailable: 'Адміністративний доступ не налаштований на сервері.',
+  chat_unavailable: 'AI-асистент тимчасово недоступний або не налаштований на сервері.',
+  model_unavailable: 'AI-сервіс тимчасово недоступний. Спробуйте пізніше вручну.',
+  timeout: 'Час очікування AI вичерпано. Автоматичного повтору не буде.',
+  request_timeout: 'Сервер не встиг отримати повідомлення. Спробуйте пізніше вручну.',
+  cleanup_failed: 'Не вдалося завершити обслуговування пам’яті діалогу. Почніть новий діалог.',
+  service_closing: 'Сервер завершує роботу. Спробуйте пізніше.',
+  closed: 'AI-асистент завершує роботу. Спробуйте пізніше.',
+  invalid_model: 'AI повернув непридатну відповідь. Спробуйте пізніше вручну.',
+  answer_limit: 'Відповідь AI перевищила дозволений обсяг. Спробуйте коротше запитання.',
+  model_budget: 'Досягнуто межі викликів AI для цього повідомлення. Спробуйте простіше запитання.',
+  tool_budget: 'Досягнуто межі фінансових інструментів для цього повідомлення. Спробуйте простіше запитання.',
+};
+
+function chatFailure(status = 0, detail, retryHeader) {
+  const code = status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' :
+    typeof detail?.code === 'string' && Object.hasOwn(chatErrors, detail.code) ? detail.code : 'chat_unavailable';
+  const knownOutcome = typeof detail?.committed === 'boolean';
+  const committed = knownOutcome && detail.committed;
+  const error = new ApiError(chatErrors[code], status, {}, !knownOutcome);
+  error.code = code;
+  error.committed = committed;
+  error.requiresNewDialogue = committed || !knownOutcome || ['thread_not_found', 'context_limit', 'cleanup_failed'].includes(code);
+  if (committed) error.message += ' Повідомлення вже збережено сервером; не надсилайте його повторно.';
+  else if (!knownOutcome && ![401, 403].includes(status)) error.message += ' Результат запиту невідомий; почніть новий діалог без повторного надсилання.';
+  const retry = retryHeader && /^[0-9]{1,6}$/.test(retryHeader) ? Number(retryHeader) : null;
+  error.retryAfter = retry && retry <= 172800 ? retry : null;
+  if (error.retryAfter && status === 429) error.message += ` Зачекайте щонайменше ${error.retryAfter} с.`;
+  return error;
+}
+
+export async function sendChatMessage(message, threadId, password, signal) {
+  if (typeof message !== 'string' || !message.trim() || [...message].length > 4000 ||
+      (threadId != null && (typeof threadId !== 'string' || !chatUuid.test(threadId)))) {
+    throw chatFailure(422, { code: 'invalid_request', committed: false });
+  }
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    controller.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    // Server: up to 5 s body read + 90 s workflow/cleanup; no automatic retries.
+    timer = setTimeout(abort, 100000);
+  });
+  try {
+    return await Promise.race([deadline, (async () => {
+      const response = await fetch('/api/ai/chat', {
+        method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${password}` },
+        body: JSON.stringify({ message, ...(threadId ? { thread_id: threadId } : {}) }), signal: controller.signal,
+      });
+      let data;
+      try { data = await response.json(); } catch { /* Do not expose response bodies. */ }
+      if (!response.ok) throw chatFailure(response.status, data?.detail, response.headers.get('Retry-After'));
+      if (response.status !== 200 || !validChatResponse(data, threadId)) throw chatFailure();
+      return data;
+    })()]);
+  } catch (error) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (controller.signal.aborted) {
+      const timedOut = chatFailure();
+      timedOut.message = 'Час очікування відповіді вичерпано. Результат невідомий; почніть новий діалог без повторного надсилання.';
+      throw timedOut;
+    }
+    if (error instanceof ApiError) throw error;
+    throw chatFailure();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
 const boundedText = (value, limit) => typeof value === 'string' && value.trim().length > 0 && [...value].length <= limit;
 const nonnegativeMoney = (value) => typeof value === 'string' && value.length <= 100 && /^[0-9]+\.[0-9]{2}$/.test(value);
 export function validAiAnalysis(value) {
