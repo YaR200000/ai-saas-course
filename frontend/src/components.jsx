@@ -45,7 +45,11 @@ export function TransactionsTable({ resource, page, onPage, onRetry, type = 'all
         <tbody>{resource.data.map((row) => <tr key={row.id}>
           <td className="date-cell">{formatCalendarDate(row.date)}</td><td><span className={`type-badge ${row.type}`}>{row.type === 'income' ? 'Дохід' : 'Витрата'}</span></td>
           <td className={`numeric ${row.type}-amount`}>{row.type === 'income' ? '+' : '−'}{formatMoney(row.amount)}</td>
-          <td><span className="category">{row.category}</span></td><td className="description">{row.description}</td>
+          <td><span className="category">{row.category}</span></td><td className="description">{row.description}
+            {admin && <details className="transaction-reference"><summary>ID для AI-запиту</summary>
+              <label>ID операції <input aria-label={`ID операції ${row.id}`} readOnly value={row.id} onFocus={(event) => event.target.select()} /></label>
+              <p>Скопіюйте ID та вкажіть нову категорію в AI Chat. Зміна потребуватиме окремого підтвердження.</p>
+            </details>}</td>
           {admin && <td><button type="button" className="button danger" disabled={pending || deletionBlocked} onClick={(event) => onDelete(row, event.currentTarget)}
             aria-label={`Видалити ${row.type === 'income' ? 'дохід' : 'витрату'} ${formatMoney(row.amount)} від ${formatCalendarDate(row.date)}`}>Видалити</button></td>}
         </tr>)}</tbody></table></div>}

@@ -320,6 +320,9 @@ async def test_pg_server_statement_timeout_harness(pg_lab):
 async def test_pg_application_deadline_separate_from_server(pg_lab, monkeypatch):
     lab = pg_lab
     observed = {}
+    # Warm the connection before measuring the short application deadline:
+    # cold asyncpg connection setup must not consume the query's 100 ms budget.
+    await state(lab)
 
     async def slow_probe(execute):
         observed.update(dict((await execute(STATE_SQL)).mappings().one()))

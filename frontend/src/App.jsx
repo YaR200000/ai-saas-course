@@ -106,6 +106,8 @@ export default function App() {
         <AiAnalysisPanel password={password} pending={adminPending} runAdmin={runAdmin}
           onUnauthorized={() => setPassword('')} revision={financialRevision} />
         <AiChatPanel key={authGeneration} password={password} pending={adminPending}
+          runAdmin={runAdmin} onConfirmed={() => refresh(0)} onRefresh={() => refresh()}
+          refreshFailed={summary.status === 'error' || transactions.status === 'error'}
           isCurrent={() => authIdentity.current === authGeneration}
           onUnauthorized={() => {
             if (authIdentity.current === authGeneration) {

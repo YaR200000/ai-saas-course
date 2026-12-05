@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createChatRequest, emptyChat } from './aiChatRequest.js';
+import AiActionsPanel from './AiActionsPanel.jsx';
 
 const examples = ['Покажи мої витрати за червень 2026 року.',
   'Які найбільші витрати за цей період?', 'Які фінансові ризики ти бачиш?'];
@@ -12,9 +13,12 @@ export function ChatMessages({ messages }) {
   </ol>;
 }
 
-export default function AiChatPanel({ password = '', pending = false, onUnauthorized, isCurrent }) {
+export default function AiChatPanel({ password = '', pending = false, onUnauthorized, isCurrent,
+  onConfirmed, runAdmin = (operation) => operation(), refreshFailed = false, onRefresh }) {
   const [state, setState] = useState(emptyChat);
   const [input, setInput] = useState('');
+  const [actions, setActions] = useState([]);
+  const [recoveryVersion, setRecoveryVersion] = useState(0);
   const request = useRef(null);
   const field = useRef(null);
   if (!request.current) request.current = createChatRequest();
@@ -28,7 +32,8 @@ export default function AiChatPanel({ password = '', pending = false, onUnauthor
   const submit = (event) => {
     event.preventDefault();
     if (loading || pending || state.needsNew || !password || !input.trim() || length > 4000) return;
-    void request.current.start({ message: input, password, pending, onState: setState, onUnauthorized, isCurrent });
+    void request.current.start({ message: input, password, pending, onState: setState, onUnauthorized, isCurrent,
+      onActions: setActions, onRecover: () => setRecoveryVersion((n) => n + 1) });
     setInput('');
   };
   const reset = () => {
@@ -39,7 +44,7 @@ export default function AiChatPanel({ password = '', pending = false, onUnauthor
   return <section className="panel ai-panel chat-panel" aria-labelledby="chat-heading">
     <div className="chat-heading"><h2 id="chat-heading">AI-асистент</h2>
       <button type="button" className="button secondary" onClick={reset}>Новий діалог</button></div>
-    <p id="chat-hint">Запитуйте про записані фінанси. Асистент може читати підсумки, але не змінює операції.</p>
+    <p id="chat-hint">Запитуйте про фінанси або попросіть підготувати дію. Асистент не змінює операції без окремого підтвердження кнопкою.</p>
     {!password && <p>Для спілкування введіть адміністративний пароль вище.</p>}
     {!state.messages.length && <div className="chat-empty"><p>Почніть із фінансового запитання:</p>
       <ul>{examples.map((example) => <li key={example}><button type="button" className="chat-example"
@@ -56,6 +61,9 @@ export default function AiChatPanel({ password = '', pending = false, onUnauthor
         <small id="chat-count">{length} / 4000 символів</small></div>
       <button type="submit" className="button primary" disabled={!password || loading || pending || state.needsNew || !input.trim() || length > 4000}>Надіслати</button>
     </form>
+    <AiActionsPanel password={password} pending={pending} isCurrent={isCurrent} onUnauthorized={onUnauthorized}
+      actions={actions} recoveryVersion={recoveryVersion} onConfirmed={onConfirmed} runAdmin={runAdmin}
+      refreshFailed={refreshFailed} onRefresh={onRefresh} />
     <p className="ai-footnote">Відповіді AI можуть бути неточними. Перевіряйте їх за записами. Історія зберігається лише в пам’яті цієї сторінки; автоматичних повторів немає.</p>
   </section>;
 }

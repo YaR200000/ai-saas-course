@@ -851,3 +851,16 @@ th:first-child,td:first-child {
 .chat-form > button { margin-bottom:22px }
 .chat-panel :focus-visible { outline:3px solid #9983d5; outline-offset:3px }
 @media(max-width:600px) { .chat-form { flex-direction:column; align-items:stretch } .chat-form > button { margin:0 } .chat-message { max-width:100% } .chat-empty ul { flex-direction:column } }
+.actions-panel { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e4e7ec; }
+.action-card { border: 1px solid #d9dce7; border-radius: 12px; padding: 1rem; margin: 1rem 0; background: #fafbff; overflow-wrap: anywhere; }
+.action-card h3 { margin: 0 0 .6rem; }
+.action-status { font-weight: 700; }
+.action-confirmed { border-color: #8bc6a8; }
+.action-failed { border-color: #e3a6a6; }
+.action-details { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(0, 3fr); gap: .5rem 1rem; }
+.action-details dt { color: #667085; }
+.action-details dd { margin: 0; white-space: pre-wrap; }
+.action-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+.transaction-reference { margin-top: .5rem; font-size: .8rem; }
+.transaction-reference summary { cursor: pointer; }
+.transaction-reference input { width: 100%; min-width: 0; margin-top: .4rem; font: inherit; }

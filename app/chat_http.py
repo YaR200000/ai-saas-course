@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError, field_validator
 
 from app.ai_analysis import KYIV, kyiv_now
+from app.ai_action_schemas import ActionResponse
 from app.chat_memory import ChatMemory
 from app.chat_tool_executor import FinancialToolExecutor
 from app.chat_types import ChatFailure, Contract
@@ -35,6 +36,7 @@ class ChatRequest(Contract):
 
 
 class ChatResponse(Contract):
+    actions: list[ActionResponse] = Field(default_factory=list, max_length=3)
     answer: str = Field(min_length=1, max_length=8000)
     thread_id: UUID
 
@@ -152,7 +154,7 @@ async def track_ai_request(request: Request):
 
 
 ERROR_STATUS = {
-    "thread_not_found": 404, "thread_busy": 409, "chat_busy": 409,
+    "pending_quota": 429, "actions_unavailable": 503, "thread_not_found": 404, "thread_busy": 409, "chat_busy": 409,
     "thread_quota": 429, "context_limit": 413, "answer_limit": 502,
     "timeout": 504, "provider_limited": 429, "model_unavailable": 503,
     "invalid_model": 502, "model_budget": 502, "tool_budget": 502,
@@ -192,7 +194,7 @@ async def chat_endpoint(request: Request):
     try:
         runtime.limiter.turn()
         result = await runtime.memory.send(request.app.state.allowed_user_id, data.message, thread_id=data.thread_id)
-        return ChatResponse(answer=result.answer, thread_id=result.thread_id)
+        return ChatResponse(answer=result.answer, thread_id=result.thread_id, actions=list(result.actions))
     except ChatLimited as error:
         return failure("rate_limited", 429, retry_after=error.retry_after)
     except ChatFailure as error:

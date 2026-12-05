@@ -50,6 +50,7 @@ class ChatMemory:
     finishes. Failed deletion retains at most one retired ID per dialogue.
     """
     def __init__(self, model, executor, *, limits=None, clock=time.monotonic, saver=None):
+        self.executor = executor
         self.limits = limits or ChatLimits()
         self.clock = clock
         self.checkpointer = saver if saver is not None else ChatCheckpointer()
@@ -204,6 +205,7 @@ class ChatMemory:
                 if operation == "history":
                     return turns
                 internal = str(uuid4())
+                turn_id = uuid4()  # Server identity, stable for this workflow publication.
                 item.retired = internal  # Keep a cleanup reference before first write.
                 state = initial_state(turns, message, self.limits)
                 context = ExecutionContext(owner, thread, item.alias_key)
@@ -214,12 +216,17 @@ class ChatMemory:
                     raise ChatFailure(output["error"])
                 if not output["answer"]:
                     raise ChatFailure("incomplete_workflow")
+                actions = ()
+                if output["intents"]:
+                    # DB proposals commit before volatile publication. If cancellation
+                    # or cleanup loses the response, authenticated GET recovers them.
+                    actions = tuple(await self.executor.publish(owner, thread, turn_id, output["intents"]))
                 # COMMIT: no await. Caller cancellation after this cannot undo it.
                 previous = item.current
                 item.current, item.retired = internal, previous
                 item.last_seen = self.clock()
                 committed = True
-                result = ChatResult(output["answer"], thread)
+                result = ChatResult(output["answer"], thread, actions)
         except asyncio.CancelledError:
             failure = asyncio.CancelledError()
         except TimeoutError:

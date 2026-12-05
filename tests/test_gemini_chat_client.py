@@ -71,12 +71,14 @@ async def test_plain_response_and_actual_sdk_configuration(transport_factory):
         assert "Europe/Kyiv" in body["systemInstruction"]["parts"][0]["text"]
         declarations = body["tools"][0]["functionDeclarations"]
         assert {item["name"] for item in declarations} == {
-            "get_transactions_summary", "get_category_totals", "get_top_expenses"}
+            "get_transactions_summary", "get_category_totals", "get_top_expenses",
+            "create_transaction", "update_category"}
         for item in declarations:
             # This pinned SDK emits proto field names inside declarations.
             schema = item["parameters_json_schema"]
             assert schema["additionalProperties"] is False
-            assert schema["properties"]["period"]["additionalProperties"] is False
+            if "period" in schema["properties"]:
+                assert schema["properties"]["period"]["additionalProperties"] is False
             assert "$ref" not in json.dumps(schema)
             assert not {"owner_id", "user_id", "context", "session_factory", "thread_id"}.intersection(schema["properties"])
         assert body["generationConfig"]["candidateCount"] == 1

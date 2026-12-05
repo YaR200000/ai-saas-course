@@ -1,5 +1,9 @@
 # Урок 11: AI Assistant — Backend і React
 
+Наступний backend-блок Controlled AI Actions описано в
+[AI_ACTIONS_NOTES.md](AI_ACTIONS_NOTES.md). Він розширює Chat response полем
+`actions`; React-картки та recovery реалізовано. Результати нижче стосуються уроку 11.
+
 Реалізовано фінансові owner-scoped read-only Tools, LangGraph workflow,
 bounded Memory із UUID діалогів, Gemini Chat adapter з ручним function calling,
 український системний промпт та POST /api/ai/chat.

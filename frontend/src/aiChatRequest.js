@@ -11,7 +11,7 @@ export function createChatRequest(send = sendChatMessage) {
   return {
     cancel,
     reset(onState) { cancel(); state = emptyChat(); onState?.(state); },
-    async start({ message, password, pending = false, onState, onUnauthorized, isCurrent = () => true }) {
+    async start({ message, password, pending = false, onState, onUnauthorized, onActions, onRecover, isCurrent = () => true }) {
       if (!password || pending || active || state.needsNew || typeof message !== 'string' ||
           !message.trim() || [...message].length > 4000 || !isCurrent()) return false;
       const controller = new AbortController();
@@ -27,11 +27,13 @@ export function createChatRequest(send = sendChatMessage) {
         state = { messages: [...messages, { role: 'assistant', text: data.answer }].slice(-40),
           threadId: data.thread_id, status: 'ready', error: '', needsNew: false };
         onState(state);
+        onActions?.(data.actions);
       } catch (error) {
         if (!current()) return false;
         state = { ...state, status: 'error', error: error.message, needsNew: Boolean(error.requiresNewDialogue) };
         onState(state);
         if (error.status === 401) onUnauthorized?.();
+        else onRecover?.();
       } finally {
         if (active === controller) active = null;
       }
