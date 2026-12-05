@@ -1,3 +1,10 @@
+# Урок 12: зміна контракту
+
+Backend додає обов'язкове поле `actions` до успішної відповіді Chat та окремі
+owner-scoped Actions API. React validator оновлено до трьох полів.
+Точний новий контракт і recovery: [AI_ACTIONS_NOTES.md](../AI_ACTIONS_NOTES.md).
+Нижче збережено попередній опис уроку 11.
+
 # AI Chat HTTP API (локальний навчальний Backend)
 
 `POST /api/ai/chat`, `Content-Type: application/json`,

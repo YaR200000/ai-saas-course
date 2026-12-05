@@ -1,5 +1,13 @@
 # AI SaaS Course
 
+## Урок 12: Controlled AI Actions
+
+Підготовлено persistent proposals, явні confirm/cancel API, transaction version
+та append-only audit. Потрібна окремо погоджена міграція 003; її не застосовано.
+React підтримує серверні картки, confirm/cancel, recovery та dashboard refresh.
+PostgreSQL і браузерна інтеграція перевірені лише в disposable-схемах із synthetic AI.
+Контракти, обмеження й перевірки: [AI_ACTIONS_NOTES.md](AI_ACTIONS_NOTES.md).
+
 ## Урок 7, блок 3: React Admin Dashboard
 
 Локальний адаптивний dashboard у `frontend/`: картки доходів, витрат і балансу,

@@ -1,5 +1,19 @@
 # React Admin Dashboard — урок 7, блок 3
 
+## Урок 12 — Controlled AI Actions
+
+Серверні action-картки з явними Confirm/Cancel, expiry, loading, recovery після
+втрати відповіді/reload, auth-generation guards та dashboard refresh після
+confirmed. ID для update_category доступний у розкривному блоці рядка таблиці.
+Текст LLM не є джерелом полів картки або підтвердженням фінансової зміни.
+Session storage містить тільки UUID незавершеного рішення; пароль залишається
+лише в React state. За недоступного storage фінансовий POST не надсилається.
+
+Відтворювані тести: `npm run test:course` (явний manifest без початкових untracked
+browser mocks). Фінальний frontend suite: 112 passed. Actual headless React →
+FastAPI → disposable PostgreSQL тест: `tests/test_actions_browser_pg.py`.
+Контракти, безпечний runner та обмеження: [AI_ACTIONS_NOTES.md](../AI_ACTIONS_NOTES.md).
+
 ## Урок 8, блок D: видалення з підтвердженням
 
 Потрібен backend із DELETE /api/transactions/{id}. Пароль і спільний pending
