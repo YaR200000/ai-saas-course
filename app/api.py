@@ -24,6 +24,7 @@ from app.transactions import create_transaction, delete_transaction
 from app.ai_analysis import AnalysisLimited, AnalysisLimiter, load_financial_snapshot
 from app.gemini_client import GeminiClient, GeminiFailure, GeminiSettings
 from app.chat_http import ChatRuntime, ChatResponse, chat_endpoint, failure, track_ai_request
+from app.ai_action_http import router as actions_router
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,8 @@ async def lifespan(application: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+app.include_router(actions_router, dependencies=[Depends(track_ai_request)])
 
 
 def is_local_request(request: Request) -> bool:

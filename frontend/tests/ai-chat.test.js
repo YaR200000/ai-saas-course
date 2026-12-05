@@ -10,7 +10,7 @@ const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 const uuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const other = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const result = { answer: 'За записами витрати — 123.45 UAH.\nПеревірте період.', thread_id: uuid };
+const result = { answer: 'За записами витрати — 123.45 UAH.\nПеревірте період.', thread_id: uuid, actions: [] };
 const deferred = () => { let resolve; let reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { resolve, reject, promise }; };
 
 test('chat POST sends only message and optional backend UUID with per-request Bearer', async () => {

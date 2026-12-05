@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from app.ai_analysis import KYIV, kyiv_now
 from app.chat_prompt import SYSTEM_INSTRUCTION
+from app.ai_action_schemas import CreateTransactionAction, UpdateCategoryAction
 from app.chat_tools import PeriodArguments, TopExpensesArguments
 from app.chat_types import ChatFailure, EncodedBytes, Message, Part, ToolCall, serialized_size
 from app.gemini_client import GeminiSettings
@@ -22,6 +23,8 @@ from app.gemini_client import GeminiSettings
 def tool_declarations():
     definitions = []
     for name, schema, description in (
+        ("create_transaction", CreateTransactionAction, "Лише пропозиція доходу/витрати, без фінансової зміни. Потрібне окреме HTTP-підтвердження користувача."),
+        ("update_category", UpdateCategoryAction, "Лише пропозиція зміни категорії однієї операції за явним transaction_id користувача."),
         ("get_transactions_summary", PeriodArguments, "Підсумки доходів та витрат за явний календарний період."),
         ("get_category_totals", PeriodArguments, "До 20 псевдонімів категорій витрат із сумою решти."),
         ("get_top_expenses", TopExpensesArguments, "Найбільші витрати; limit — ціле число 1–10."),

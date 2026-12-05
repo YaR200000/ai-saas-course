@@ -17,6 +17,14 @@ from test_transaction_post import PAYLOAD
 pytestmark = pytest.mark.asyncio
 
 
+async def install_action_triggers(engine):
+    # Metadata creates tables, while migration 003 owns PostgreSQL triggers.
+    sql = (MIGRATION.parent / "003_ai_actions.sql").read_text(encoding="utf-8")
+    version = sql[sql.index("CREATE FUNCTION ai_transaction_version"):sql.index("CREATE TABLE ai_pending_actions")]
+    audit = sql[sql.index("CREATE FUNCTION ai_audit_immutable"):sql.rindex("COMMIT;")]
+    await execute_script(engine, "BEGIN;\n" + version + audit + "COMMIT;")
+
+
 async def owners(db):
     async with db() as session:
         async with session.begin():
@@ -25,6 +33,7 @@ async def owners(db):
 
 async def test_post_read_summary_and_isolation(db, local_engine, monkeypatch):
     await owners(db)
+    await install_action_triggers(local_engine)
     await check_schema_ready(local_engine)
     monkeypatch.setattr(app.state, "session_factory", db, raising=False)
     monkeypatch.setattr(app.state, "allowed_user_id", 1, raising=False)
@@ -74,9 +83,12 @@ async def test_missing_owner_and_rollback(db, local_engine):
 async def test_old_then_migrated_schema(local_engine):
     await execute_script(local_engine, LEGACY_SQL)
     await execute_script(local_engine, MIGRATION.read_text(encoding="utf-8"))
-    with pytest.raises(RuntimeError, match="migration 002"):
+    with pytest.raises(RuntimeError, match="migrations 002 and 003"):
         await check_schema_ready(local_engine)
     await execute_script(local_engine, (MIGRATION.parent / "002_transaction_type_date.sql").read_text(encoding="utf-8"))
+    with pytest.raises(RuntimeError, match="migrations 002 and 003"):
+        await check_schema_ready(local_engine)
+    await execute_script(local_engine, (MIGRATION.parent / "003_ai_actions.sql").read_text(encoding="utf-8"))
     await check_schema_ready(local_engine)
 
 
@@ -89,9 +101,11 @@ async def test_old_then_migrated_schema(local_engine):
     "ALTER TABLE transactions DROP CONSTRAINT ck_transactions_type; ALTER TABLE transactions ADD CONSTRAINT ck_transactions_type CHECK (type IN ('income', 'expense') OR true)",
 ])
 async def test_incompatible_schema_rejected(db, local_engine, change):
+    await install_action_triggers(local_engine)
+    await check_schema_ready(local_engine)
     async with local_engine.begin() as conn:
         # Execute individually; asyncpg prepared execution accepts one statement.
         for statement in change.split(";"):
             await conn.execute(text(statement))
-    with pytest.raises(RuntimeError, match="migration 002"):
+    with pytest.raises(RuntimeError, match="migrations 002 and 003"):
         await check_schema_ready(local_engine)

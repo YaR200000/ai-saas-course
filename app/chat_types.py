@@ -7,14 +7,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-ToolName = Literal["get_transactions_summary", "get_category_totals", "get_top_expenses"]
+ToolName = Literal["get_transactions_summary", "get_category_totals", "get_top_expenses", "create_transaction", "update_category"]
 FAILURE_CODES = frozenset({
     "invalid_owner", "invalid_message", "thread_not_found", "thread_busy", "chat_busy",
     "closed", "thread_quota", "memory_unavailable", "cleanup_failed", "timeout",
     "workflow_unavailable", "incomplete_workflow", "context_limit", "model_budget",
     "tool_budget", "invalid_model", "answer_limit", "model_unavailable",
     "invalid_tool_result", "tool_result_limit", "invalid_tool_data", "tool_unavailable",
-    "provider_limited",
+    "provider_limited", "actions_unavailable", "pending_quota",
 })
 
 
@@ -143,6 +143,7 @@ class ToolExecutor(Protocol):
 class ChatResult:
     answer: str
     thread_id: UUID
+    actions: tuple = ()
 
 
 def serialized_size(value) -> int:

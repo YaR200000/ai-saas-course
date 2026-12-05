@@ -35,14 +35,105 @@ export class ApiError extends Error {
 
 const chatUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validChatResponse(value, threadId = null) {
-  return Boolean(value && !Array.isArray(value) && Object.keys(value).length === 2 &&
+  return Boolean(value && !Array.isArray(value) && Object.keys(value).length === 3 &&
     Object.hasOwn(value, 'answer') && Object.hasOwn(value, 'thread_id') &&
+    Array.isArray(value.actions) && value.actions.length <= 3 && value.actions.every(validAction) &&
     typeof value.answer === 'string' && value.answer.trim() && [...value.answer].length <= 8000 &&
     typeof value.thread_id === 'string' && chatUuid.test(value.thread_id) &&
     (!threadId || value.thread_id.toLowerCase() === threadId.toLowerCase()));
 }
 
+const actionCodes = {
+  expired: 'Строк дії пропозиції минув. Потрібна нова пропозиція.',
+  stale_transaction: 'Операція змінилася після створення пропозиції. Потрібна нова пропозиція.',
+  target_unavailable: 'Цільова операція більше недоступна.',
+  invalid_action_payload: 'Пропозиція не пройшла перевірку сервера.',
+  action_conflict: 'Дія вже має кінцевий статус. Перевірте її стан.',
+  action_not_found: 'Дія недоступна або не належить поточному власнику.',
+};
+const validTime = (value) => typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
+const actionText = (value, max) => typeof value === 'string' && value.trim().length > 0 && [...value].length <= max && !value.includes('\0');
+const actionMoney = (value) => typeof value === 'string' && /^[0-9]{1,10}\.[0-9]{2}$/.test(value) && !/^0+\.00$/.test(value);
+function validSnapshot(value) {
+  return value && validTransactionId(value.id) && ['income', 'expense'].includes(value.type) && actionMoney(value.amount) &&
+    validCalendarDate(value.date) && actionText(value.category, 100) && typeof value.description === 'string' &&
+    [...value.description].length <= 2000 && typeof value.description_truncated === 'boolean' &&
+    value.currency === 'UAH' && validTransactionId(value.version);
+}
+export function validAction(value) {
+  if (!value || Array.isArray(value) || !chatUuid.test(value.action_id || '') || value.payload_version !== 1 ||
+      !['pending', 'confirmed', 'cancelled', 'failed'].includes(value.status) ||
+      !validTime(value.created_at) || !validTime(value.expires_at) || Date.parse(value.expires_at) <= Date.parse(value.created_at) ||
+      (value.status === 'pending' ? value.resolved_at !== null : !validTime(value.resolved_at)) ||
+      !(value.error_code === null || Object.hasOwn(actionCodes, value.error_code))) return false;
+  const payload = value.payload;
+  if (!payload || Array.isArray(payload) || !actionText(payload.category, 100)) return false;
+  if (value.action_type === 'create_transaction') {
+    if (Object.keys(payload).length !== 5 || !['income', 'expense'].includes(payload.type) || !actionMoney(payload.amount) ||
+        !validCalendarDate(payload.date) || !actionText(payload.description, 2000) || value.before !== null) return false;
+    if (value.status === 'confirmed' && (!validTransaction(value.result) ||
+        ['type', 'amount', 'category', 'description', 'date'].some((key) => value.result[key] !== payload[key]))) return false;
+  } else if (value.action_type === 'update_category') {
+    if (Object.keys(payload).length !== 2 || !validTransactionId(payload.transaction_id) || !validSnapshot(value.before) ||
+        value.before.id !== payload.transaction_id) return false;
+    if (value.status === 'confirmed' && (!validSnapshot(value.result) || value.result.id !== payload.transaction_id ||
+        value.result.category !== payload.category || BigInt(value.result.version) !== BigInt(value.before.version) + 1n)) return false;
+  } else return false;
+  return value.status === 'confirmed' || value.result === null;
+}
+
+export function actionErrorMessage(code) { return actionCodes[code] || 'Не вдалося виконати дію. Перевірте її стан.'; }
+
+async function actionRequest(path, password, signal, operation = null) {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  let timer;
+  try {
+    return await Promise.race([
+      new Promise((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(new ApiError('Час очікування минув. Перевірте стан дії.', 0, {}, Boolean(operation))), { once: true });
+        timer = setTimeout(abort, 20000);
+      }),
+      (async () => {
+        const response = await fetch(path, { method: operation ? 'POST' : 'GET', credentials: 'omit',
+          cache: 'no-store', redirect: 'error', headers: { Authorization: `Bearer ${password}` }, signal: controller.signal });
+        let data;
+        try { data = await response.json(); } catch { /* Never expose raw response. */ }
+        if (!response.ok) {
+          const message = response.status === 401 ? 'Неправильний пароль. Увійдіть повторно.' :
+            response.status === 403 ? 'Локальний захист відхилив запит.' : actionErrorMessage(data?.detail?.code);
+          throw new ApiError(message, response.status, {}, Boolean(operation) && ![401, 403, 404, 409, 422].includes(response.status));
+        }
+        const list = path === '/api/ai/actions?status=pending';
+        const valid = list ? Array.isArray(data) && data.length <= 20 && data.every((row) => validAction(row) && row.status === 'pending') :
+          validAction(data) && path.split('/')[4]?.toLowerCase() === data.action_id.toLowerCase() &&
+          (!operation || data.status === (operation === 'confirm' ? 'confirmed' : 'cancelled'));
+        if (response.status !== 200 || !valid) throw new ApiError('Некоректна відповідь Actions API. Перевірте стан дії.', 0, {}, Boolean(operation));
+        return data;
+      })(),
+    ]);
+  } catch (error) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (error instanceof ApiError) throw error;
+    throw new ApiError('З’єднання перервано. Перевірте стан дії.', 0, {}, Boolean(operation));
+  } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+}
+
+export const getPendingActions = (password, signal) => actionRequest('/api/ai/actions?status=pending', password, signal);
+export function getAction(id, password, signal) {
+  if (typeof id !== 'string' || !chatUuid.test(id)) throw new ApiError('Некоректний ідентифікатор дії.', 422);
+  return actionRequest(`/api/ai/actions/${id}`, password, signal);
+}
+export function decideAction(id, operation, password, signal) {
+  if (typeof id !== 'string' || !chatUuid.test(id) || !['confirm', 'cancel'].includes(operation)) throw new ApiError('Некоректна дія.', 422);
+  return actionRequest(`/api/ai/actions/${id}/${operation}`, password, signal, operation);
+}
+
 const chatErrors = {
+  actions_unavailable: 'Не вдалося підтвердити збереження пропозицій. Перевірте список дій перед новим запитом.',
+  pending_quota: 'Досягнуто межі пропозицій. Перевірте та опрацюйте наявні дії.',
   unauthorized: 'Неправильний пароль. Введіть його повторно.',
   forbidden: 'Локальний захист відхилив запит. Відкрийте dashboard за локальною адресою.',
   thread_not_found: 'Діалог недоступний або термін його пам’яті минув. Почніть новий діалог.',

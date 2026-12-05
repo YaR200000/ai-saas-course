@@ -12,11 +12,19 @@ from langgraph.types import RetryPolicy
 from pydantic import ValidationError
 
 from app.chat_tools import PeriodArguments, TopExpensesArguments
+from app.ai_action_schemas import ACTION_TYPES, CreateTransactionAction, UpdateCategoryAction, normalized_payload
 from app.chat_types import (ChatFailure, ChatLimits, ChatModel, ExecutionContext,
                             Message, Part, ToolExecutor, ToolResult, serialized_size)
 
 
+def tool_schema(name):
+    return {"create_transaction": CreateTransactionAction, "update_category": UpdateCategoryAction,
+            "get_top_expenses": TopExpensesArguments, "get_transactions_summary": PeriodArguments,
+            "get_category_totals": PeriodArguments}[name]
+
+
 class ChatState(TypedDict):
+    intents: list[dict]
     turns: list[list[dict]]
     messages: list[dict]
     model_calls: int
@@ -52,7 +60,7 @@ def error_state(state: ChatState, code: str, limits: ChatLimits, **attempts) -> 
 def initial_state(turns, message: str, limits: ChatLimits) -> ChatState:
     user = Message(role="user", parts=[Part(text=message)])
     return bounded_state(dict(turns=turns, messages=[user.model_dump(mode="json")],
-                              model_calls=0, tool_calls=0, answer="", error=""), limits)
+                              intents=[], model_calls=0, tool_calls=0, answer="", error=""), limits)
 
 
 def build_chat_graph(model: ChatModel, executor: ToolExecutor, saver, limits: ChatLimits):
@@ -74,7 +82,7 @@ def build_chat_graph(model: ChatModel, executor: ToolExecutor, saver, limits: Ch
                 raise ChatFailure("invalid_model")
             for part in reply.parts:
                 if part.call:
-                    schema = TopExpensesArguments if part.call.name == "get_top_expenses" else PeriodArguments
+                    schema = tool_schema(part.call.name)
                     schema.model_validate(part.call.arguments)
             candidate = {**state, "model_calls": count,
                          "messages": state["messages"] + [reply.model_dump(mode="json")]}
@@ -93,13 +101,16 @@ def build_chat_graph(model: ChatModel, executor: ToolExecutor, saver, limits: Ch
         if len(calls) > limits.tool_calls - state["tool_calls"]:
             return error_state(state, "tool_budget", limits)
         count, parts = state["tool_calls"], []
+        intents = list(state["intents"])
         try:
             # Validate the entire batch before the first execution.
             for call in calls:
-                schema = TopExpensesArguments if call.name == "get_top_expenses" else PeriodArguments
+                schema = tool_schema(call.name)
                 schema.model_validate(call.arguments)
             for call in calls:
                 count += 1  # Count actual attempts, including failed calls.
+                if call.name in ACTION_TYPES:
+                    intents.append({"action_type": call.name, "payload": normalized_payload(call.name, call.arguments)})
                 result = ToolResult.model_validate(await executor.execute(call, runtime.context))
                 if result.call_id != call.id or result.name != call.name:
                     raise ChatFailure("invalid_tool_result")
@@ -109,9 +120,9 @@ def build_chat_graph(model: ChatModel, executor: ToolExecutor, saver, limits: Ch
                 parts.append(Part(result=result))
                 # Bound even an intermediate batch before invoking more tools.
                 batch = Message(role="tool", parts=parts).model_dump(mode="json")
-                bounded_state({**state, "messages": state["messages"] + [batch], "tool_calls": count}, limits)
+                bounded_state({**state, "messages": state["messages"] + [batch], "tool_calls": count, "intents": intents}, limits)
             batch = Message(role="tool", parts=parts).model_dump(mode="json")
-            return bounded_state({**state, "messages": state["messages"] + [batch], "tool_calls": count}, limits)
+            return bounded_state({**state, "messages": state["messages"] + [batch], "tool_calls": count, "intents": intents}, limits)
         except asyncio.CancelledError:
             raise
         except ChatFailure as error:

@@ -5,6 +5,7 @@ from types import MappingProxyType
 from pydantic import ValidationError
 
 from app import chat_tools
+from app.ai_action_schemas import ACTION_TYPES, action_payload
 from app.chat_types import ChatFailure, ExecutionContext, ToolCall, ToolResult, serialized_size
 
 ALLOWLIST = MappingProxyType({
@@ -23,6 +24,12 @@ class FinancialToolExecutor:
     async def execute(self, call: ToolCall, context: ExecutionContext) -> ToolResult:
         try:
             call = ToolCall.model_validate(call)
+            if call.name in ACTION_TYPES:
+                action_payload(call.name, call.arguments)
+                # No financial read/write or persistence here. The graph stages
+                # validated intent; successful workflow publication happens later.
+                return ToolResult(call_id=call.id, name=call.name,
+                    data={"proposal_only": True, "requires_user_confirmation": True})
             schema, function = ALLOWLIST[call.name]
             arguments = schema.model_validate(call.arguments)
             # Validated ToolContext enforces trusted internal owner/key/UUID.
@@ -48,3 +55,12 @@ class FinancialToolExecutor:
             raise ChatFailure("invalid_tool_data") from None
         except Exception:
             raise ChatFailure("tool_unavailable") from None
+
+    async def publish(self, owner_id, thread_id, turn_id, intents):
+        from app.ai_actions import publish_actions, ActionFailure
+        try:
+            return await publish_actions(self.session_factory, owner_id, thread_id, turn_id, intents)
+        except ActionFailure as error:
+            raise ChatFailure("pending_quota" if error.code == "pending_quota" else "actions_unavailable") from None
+        except Exception:
+            raise ChatFailure("actions_unavailable") from None
