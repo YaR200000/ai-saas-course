@@ -5,10 +5,10 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
-from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models import Base
+from disposable_pg import approved_url, verify_identity
 
 
 @pytest.fixture(autouse=True)
@@ -26,11 +26,10 @@ async def local_engine():
     raw = os.environ.get("EXPENSE_TEST_DATABASE_URL")
     if not raw:
         pytest.fail("Explicit test database URL required")
-    url = make_url(raw)
-    if (url.drivername != "postgresql+asyncpg"
-            or url.host not in {"127.0.0.1", "localhost", "::1"}
-            or url.database != "expense_test" or url.query):
-        pytest.fail("Only local expense_test PostgreSQL without URL options is allowed")
+    try:
+        url = approved_url(raw, os.environ.get("EXPENSE_TEST_DB_DISPOSABLE"))
+    except ValueError:
+        pytest.fail("Unapproved disposable PostgreSQL endpoint; no connection attempted", pytrace=False)
     schema = "expense_test_" + uuid4().hex
     engine = create_async_engine(
         url, echo=False, hide_parameters=True, isolation_level="READ COMMITTED",
@@ -41,6 +40,7 @@ async def local_engine():
     created = False
     try:
         async with engine.begin() as conn:
+            await verify_identity(conn)
             await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
         created = True
         yield engine
