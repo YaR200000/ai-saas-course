@@ -17,6 +17,9 @@ import psycopg
 import neon_demo_runner as runner
 import neon_demo_target as target
 import neon_provision as provision
+# State is isolated with the synthetic credential store, never real .tools guards.
+import os
+provision.owner_attempt_path=lambda mode: Path(os.environ['LOCALAPPDATA'])/('owner-'+mode+'.json')
 
 real_connect=psycopg.connect
 def guarded_connect(*args,**kwargs):
@@ -83,6 +86,12 @@ elif case=='unknown_commit':
         real_apply(c,verifier)
         raise psycopg.OperationalError('Synthetic lost COMMIT acknowledgement')
     provision.apply_authentication=lost_ack
+elif case=='temp_unknown_commit':
+    original_temp=provision.set_temporary_password
+    def temp_lost_ack(c,password):
+        original_temp(c,password)
+        raise psycopg.OperationalError('Synthetic lost temporary password acknowledgement')
+    provision.set_temporary_password=temp_lost_ack
 elif case=='query_canceled':
     def canceled(c,verifier):
         sql=provision.ALTER_RUNTIME.replace("current_setting('lesson13.runtime_scram'));", "current_setting('lesson13.runtime_scram'));\n    PERFORM pg_sleep(0.2);")

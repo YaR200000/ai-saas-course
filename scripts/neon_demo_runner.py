@@ -17,6 +17,8 @@ PHASE='local'
 APPLY_PROGRESS=[]
 DDL_APPROVAL='APPROVE-ISOLATED-NEON-DDL'
 RESUME_APPROVAL='APPROVE-ISOLATED-NEON-RESUME-AFTER-002'
+TEMP_APPROVAL='APPROVE-ISOLATED-NEON-TEMP-PASSWORD'
+LOGIN_APPROVAL='APPROVE-ISOLATED-NEON-LOGIN'
 
 def connection_options():
     # Omitted pg_catalog is implicitly searched first; public is the CREATE target.
@@ -153,12 +155,15 @@ def run(mode,target,ca,approval=None,runtime_file=None):
     import psycopg
     if psycopg.pq.version()<170000: raise RuntimeError('libpq 17 required')
     verified_files()
-    if mode not in ('identity','runtimeidentity','apply','resumeafter002','provision'): raise RuntimeError('Unknown mode')
-    expected_approval=RESUME_APPROVAL if mode=='resumeafter002' else DDL_APPROVAL
+    if mode not in ('identity','runtimeidentity','apply','resumeafter002','provision','settemporarypassword','enableruntimelogin'): raise RuntimeError('Unknown mode')
+    expected_approval={'resumeafter002':RESUME_APPROVAL,'settemporarypassword':TEMP_APPROVAL,'enableruntimelogin':LOGIN_APPROVAL}.get(mode,DDL_APPROVAL)
     if mode not in ('identity','runtimeidentity') and approval!=expected_approval: raise RuntimeError('Explicit DDL approval required')
     if mode=='resumeafter002':
         from neon_after002 import verified_reference
         verified_reference()
+    if mode in ('settemporarypassword','enableruntimelogin'):
+        from neon_provision import owner_attempt_path
+        if owner_attempt_path(mode).exists(): raise RuntimeError('Owner recovery already attempted; inspect without retry')
     for name in list(os.environ):
         if name.startswith('PG'): os.environ.pop(name)
     args=target.libpq_parameters(ca)
@@ -243,11 +248,17 @@ def run(mode,target,ca,approval=None,runtime_file=None):
             preflight=identity_report(c,ca)
             if not preflight['identity_verified']: raise RuntimeError('Provision identity failed')
             return provision(c,args,ca,runtime_file,preflight,verify_client_transport)
+        if mode in ('settemporarypassword','enableruntimelogin'):
+            from neon_provision import owner_recovery
+            PHASE=mode
+            identity=identity_report(c,ca)
+            if not identity['identity_verified']: raise RuntimeError('Owner recovery identity failed')
+            return owner_recovery(c,args,ca,mode,identity,verify_client_transport)
         raise RuntimeError('Unknown mode')
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--mode',choices=('identity','runtimeidentity','apply','resumeafter002','provision'),required=True)
+    parser.add_argument('--mode',choices=('identity','runtimeidentity','apply','resumeafter002','provision','settemporarypassword','enableruntimelogin'),required=True)
     parser.add_argument('--ca-file',required=True)
     parser.add_argument('--approval')
     parser.add_argument('--runtime-file')

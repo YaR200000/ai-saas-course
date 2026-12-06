@@ -1,6 +1,7 @@
 """Single-attempt provisioning; no credential values in results or SQL text."""
 import json
 import base64
+import hashlib
 import os
 from pathlib import Path
 import secrets
@@ -170,3 +171,69 @@ def runtime_report(c,args,ca,verify):
         client_tls_active=bool(c.pgconn.ssl_in_use),sslmode='verify-full',channel_binding='require',
         transaction_read_only=True,writes=False,schema_ready=ready,runtime=privileges,
         api_allowed_user_id=1,transactions=count,income=str(income),expense=str(expense),balance=str(income-expense))
+
+
+def owner_attempt_path(mode):
+    if mode not in ('settemporarypassword','enableruntimelogin'): raise RuntimeError('Unknown owner operation')
+    return ROOT/'.tools'/('neon-owner-'+mode+'.json')
+
+def set_temporary_password(c,password):
+    # Neon requires plaintext input, not a client-computed SCRAM verifier.
+    # This is deliberately temporary and the role remains NOLOGIN until Console
+    # Reset. Never print this composed statement or include exception text.
+    from psycopg import sql
+    c.execute(sql.SQL('ALTER ROLE render_app NOLOGIN PASSWORD {}').format(sql.Literal(password)),prepare=False)
+
+def owner_recovery(c,args,ca,mode,identity,verify):
+    from psycopg.pq import TransactionStatus
+    journal=owner_attempt_path(mode)
+    if journal.exists(): raise RuntimeError('Owner operation already attempted; no retry')
+    store=Path(os.environ['LOCALAPPDATA'])/'ai-saas-course/neon-render-demo'
+    candidate=store/'runtime.connection.dpapi'
+    intent=store/'runtime.provision-state.json'
+    assert_acl(store,directory=True)
+    for path in (candidate,intent): assert_acl(path)
+    fingerprints={path.name:hashlib.sha256(path.read_bytes()).hexdigest() for path in (candidate,intent)}
+    before=check_runtime(c)
+    demo=check_seed(c)
+    if demo['api_allowed_user_id']!=1: raise RuntimeError('Unexpected demo owner')
+    check_stage(c,'003')
+    schema_ready(args,ca,verify,'neondb_owner')
+    logging_policy(c)
+    if mode=='enableruntimelogin':
+        prior=json.loads(owner_attempt_path('settemporarypassword').read_text())
+        if prior.get('status')!='committed_and_verified' or prior['store_fingerprints']['runtime.connection.dpapi']==fingerprints['runtime.connection.dpapi']:
+            raise RuntimeError('New Console-reset runtime credential required before LOGIN')
+        from windows_test_secret import transform
+        from neon_demo_target import validate
+        validate(transform(bytes.fromhex(candidate.read_text()),decrypt=True).decode('utf-16-le'),'runtime')
+    report={'operation':mode,'status':'preflight_passed','identity':identity,
+            'store_fingerprints':fingerprints,'before':before,'demo':demo}
+    # Exclusive durable local attempt record; old DPAPI/intent never written.
+    write_new(journal,json.dumps(report,indent=2))
+    def save(): journal.write_text(json.dumps(report,indent=2),encoding='utf-8')
+    try:
+        report['status']='role_update_attempt_started';save()
+        if mode=='settemporarypassword':
+            temporary=secrets.token_urlsafe(48)
+            set_temporary_password(c,temporary)
+            temporary=None
+        else:
+            c.execute('ALTER ROLE render_app LOGIN',prepare=False)
+        if c.info.transaction_status!=TransactionStatus.IDLE: raise RuntimeError('Commit outcome unknown')
+        report['status']='commit_confirmed_pending_verification';save()
+        report['runtime']=check_runtime(c,login=mode=='enableruntimelogin')
+        report['schema_ready']=schema_ready(args,ca,verify,'neondb_owner')
+        report['demo']=check_seed(c)
+        if any(hashlib.sha256((store/name).read_bytes()).hexdigest()!=digest for name,digest in fingerprints.items()):
+            raise RuntimeError('Credential store changed during owner recovery')
+        report['credential_store_unchanged']=True
+        report['status']='committed_and_verified';save()
+        return report
+    except Exception as error:
+        report['stopped']=True
+        state=getattr(error,'sqlstate',None)
+        report['failure_sqlstate']=state if isinstance(state,str) and re.fullmatch('[A-Z0-9]{5}',state) else None
+        try: save()
+        except Exception: pass
+        raise RuntimeError('Owner operation stopped; inspect read-only state; no retry') from None

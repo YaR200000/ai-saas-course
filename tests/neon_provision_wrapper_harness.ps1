@@ -39,4 +39,7 @@ $role='owner'
 if ($Action -eq 'RuntimeIdentity') { $role='runtime' }
 $ca=Join-Path $root '.tools\neon-resume-lab-root.crt'
 if ($Case -eq 'wrong_ca') { $ca=Join-Path $root '.tools\neon-lab-root.crt' }
-& ([ScriptBlock]::Create($source)) -Mode ValidateStored -Role $role -Action $Action -CaFile $ca -Approval APPROVE-ISOLATED-NEON-DDL
+$approval='APPROVE-ISOLATED-NEON-DDL'
+if ($Action -eq 'SetTemporaryPassword') { $approval='APPROVE-ISOLATED-NEON-TEMP-PASSWORD' }
+if ($Action -eq 'EnableRuntimeLogin') { $approval='APPROVE-ISOLATED-NEON-LOGIN' }
+& ([ScriptBlock]::Create($source)) -Mode ValidateStored -Role $role -Action $Action -CaFile $ca -Approval $approval

@@ -4,10 +4,10 @@ param(
     [string] $Mode = 'Save',
     [ValidateSet('owner', 'runtime')]
     [string] $Role = 'owner',
-    [ValidateSet('Offline','Identity','RuntimeIdentity','Apply','ResumeAfter002','Provision')]
+    [ValidateSet('Offline','Identity','RuntimeIdentity','Apply','ResumeAfter002','Provision','SetTemporaryPassword','EnableRuntimeLogin')]
     [string] $Action = 'Offline',
     [string] $CaFile,
-    [ValidateSet('APPROVE-ISOLATED-NEON-DDL','APPROVE-ISOLATED-NEON-RESUME-AFTER-002')]
+    [ValidateSet('APPROVE-ISOLATED-NEON-DDL','APPROVE-ISOLATED-NEON-RESUME-AFTER-002','APPROVE-ISOLATED-NEON-TEMP-PASSWORD','APPROVE-ISOLATED-NEON-LOGIN')]
     [string] $Approval
 )
 
@@ -49,6 +49,12 @@ function Test-OfflineTarget([Security.SecureString] $Value) {
             if ($Action -eq 'ResumeAfter002') {
                 if ($Approval -ne 'APPROVE-ISOLATED-NEON-RESUME-AFTER-002') { throw 'Explicit resume approval required.' }
                 $start.Arguments += ' --approval APPROVE-ISOLATED-NEON-RESUME-AFTER-002'
+            }
+            if ($Action -in @('SetTemporaryPassword','EnableRuntimeLogin')) {
+                $needed='APPROVE-ISOLATED-NEON-TEMP-PASSWORD'
+                if ($Action -eq 'EnableRuntimeLogin') { $needed='APPROVE-ISOLATED-NEON-LOGIN' }
+                if ($Approval -ne $needed) { throw 'Explicit owner recovery approval required.' }
+                $start.Arguments += ' --approval ' + $needed
             }
             if ($Action -eq 'Provision') { $start.Arguments += ' --runtime-file "' + (Join-Path $credentialDirectory 'runtime.connection.dpapi') + '"' }
         }
