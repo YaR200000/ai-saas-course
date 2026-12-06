@@ -32,6 +32,12 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     # Never load .env on import, start polling, create tables or run migrations.
+    if getattr(application.state, "production", False):
+        from app.production import Settings, Sessions
+        application.state.production_settings = Settings.load()
+        application.state.sessions = Sessions(application.state.production_settings)
+    elif os.getenv("APP_ENV") == "production":
+        raise RuntimeError("Use app.render_app for production")
     raw = os.getenv("API_ALLOWED_USER_ID", "").strip()
     if not raw.isascii() or not raw.isdecimal() or not 0 < int(raw) <= 2**63 - 1:
         raise RuntimeError("API_ALLOWED_USER_ID must be a positive internal users.id.")
@@ -45,11 +51,12 @@ async def lifespan(application: FastAPI):
     application.state.gemini = None
     application.state.chat_runtime = ChatRuntime()
     try:
-        await check_schema_ready(engine)
+        async with asyncio.timeout(30):
+            await check_schema_ready(engine)
         application.state.session_factory = create_session_factory(engine)
         application.state.ai_limiter = AnalysisLimiter(20)
         key = os.getenv("GEMINI_API_KEY", "").strip()
-        if key:
+        if key and not getattr(application.state, "production", False):
             try:
                 settings = GeminiSettings.from_environment()
                 application.state.ai_limiter = AnalysisLimiter(settings.daily_limit)
@@ -93,6 +100,11 @@ async def lifespan(application: FastAPI):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
+
+@app.get("/api/auth/session")
+async def local_session():
+    return {"mode": "local"}
+
 app.include_router(actions_router, dependencies=[Depends(track_ai_request)])
 
 
@@ -118,6 +130,9 @@ def is_local_request(request: Request) -> bool:
 
 @app.middleware("http")
 async def local_access(request: Request, call_next):
+    if getattr(request.app.state, "production", False):
+        from app.render_app import production_access
+        return await production_access(request, call_next)
     if not is_local_request(request):
         response = failure("forbidden", 403) if request.url.path == "/api/ai/chat" else JSONResponse({"detail": "Local access only."}, status_code=403)
     else:

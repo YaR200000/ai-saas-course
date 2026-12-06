@@ -21,3 +21,16 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
+**/node_modules/
+.tools/
+.agents/
+.codex/
+.aws/
+Untitled
+frontend/tests/browser-mock-api.js
+frontend/tests/browser-mock.test.js
+frontend/vite.mock.config.js
+tests/
+scripts/
+smoke/
+**/dist/

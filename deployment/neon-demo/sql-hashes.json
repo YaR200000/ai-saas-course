@@ -1,0 +1,9 @@
+{
+  "deployment/neon-demo/identity.sql": "a859f4c0f0ca75436bfdecab9ac50eb748634a6fe9f3c872fc4abb418a98f65a",
+  "deployment/neon-demo/000_baseline.sql": "43cd6b51fc29a7885395f71ffaaa9b69c074190a3f256dc2a6204c9857428c05",
+  "deployment/neon-demo/demo-seed.sql": "59e471d35b3c3add57397541522cd542d0de696ee9760e5ed0bc620ed0bbf653",
+  "deployment/neon-demo/runtime-role.sql": "60b55e91de8d9f28a57e33bee4678ae07e75608e19c6dea196261b0aca6a8d24",
+  "migrations/001_expense_messages.sql": "75a15b4dc66b0e6c466967af9affe8cd9440842359a2bcced88f0902250d1f33",
+  "migrations/002_transaction_type_date.sql": "27ef9d447c768203931f41e08417cfe96dd0a2ea4eaaf4bb1b41c4e9f87987cb",
+  "migrations/003_ai_actions.sql": "87c8dbfeedf2c73ce0e53ae0edd78771f534a9b085389be7e0cd9420e63dff41"
+}

@@ -1,0 +1,205 @@
+{
+  "status": "schema_initialized_cloud_provision_blocked_see_lesson13_checkpoint",
+  "project": "ai-saas-render-demo",
+  "project_id": "withered-glade-11873301",
+  "branch": "production",
+  "host": "ep-frosty-dawn-bgjw627n.c-9.eu-central-1.aws.neon.tech",
+  "database": "neondb",
+  "owner": "neondb_owner",
+  "postgresql_major": 17,
+  "connection": "direct_only",
+  "driver_decision": {
+    "current_asyncpg": "0.32.0 cannot enforce channel_binding=require; refuse, never strip it",
+    "proposed": "Implemented psycopg[binary] 3.3.9, explicit verify-full CA and channel_binding=require",
+    "runtime_migration": "Dual AsyncEngine driver support implemented; asyncpg local compatibility retained",
+    "fallback": "none; no .env, PG service/passfile defaults, pooled host or weaker TLS"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "action": "Save owner URI using SecureString/current-user DPAPI and offline allowlist",
+      "network": false
+    },
+    {
+      "step": 2,
+      "action": "Obtain separate approval for an owner READ-ONLY connection. Require exact target, trusted TLS chain/hostname and libpq-required channel binding before SQL",
+      "file": "identity.sql"
+    },
+    {
+      "step": 3,
+      "action": "Check Console mapping project ID/branch/endpoint independently. SQL database and role names cannot prove cloud project identity. Snapshot catalogs, ownership, privileges and extension-owned objects; refuse unexpected application objects"
+    },
+    {
+      "step": 4,
+      "action": "Approve DDL separately. Verify file hashes. On a genuinely empty application schema run 000_baseline.sql; never metadata.create_all, never smoke seed/fixtures"
+    },
+    {
+      "step": 5,
+      "action": "Inspect exact baseline: 3 tables, NUMERIC(12,2)>0, FK/PKs, timestamptz defaults, no type/date/version/message columns or AI tables yet"
+    },
+    {
+      "step": 6,
+      "action": "Run migrations/001_expense_messages.sql unchanged, as its own transaction; set session lock_timeout=5s and statement_timeout=30s first. Check category uniqueness, paired nullable message IDs and unique message pair"
+    },
+    {
+      "step": 7,
+      "action": "Run migrations/002_transaction_type_date.sql unchanged, as its own transaction. Check income/expense constraint, non-null DATE and Kyiv date default"
+    },
+    {
+      "step": 8,
+      "action": "Run migrations/003_ai_actions.sql unchanged, as its own transaction. Check version column/trigger, pending/audit schema, all constraints, owner FKs, intent uniqueness, confirmed-event partial unique index and both audit immutable triggers"
+    },
+    {
+      "step": 9,
+      "action": "Run the existing complete compatible_schema/readiness logic through the approved SQLAlchemy driver. Verify enabled/validated triggers and constraints, then record a catalog snapshot and applied file hashes"
+    },
+    {
+      "step": 10,
+      "action": "Run demo-seed.sql as owner in one transaction. Use actual returned api_allowed_user_id, never assume 1. Expected demo-only income=1200.00, expense=283.40, balance=916.60"
+    },
+    {
+      "step": 11,
+      "action": "Run runtime-role.sql only if render_app is absent. It creates NOLOGIN, grants narrow privileges and keeps all objects owned by neondb_owner. Verify no memberships/ownership/admin flags or PUBLIC-derived CREATE/TEMP permissions"
+    },
+    {
+      "step": 12,
+      "action": "Separately approve secure random runtime password provisioning (client-side SCRAM verifier where supported), LOGIN activation and separate runtime DPAPI slot. No password literal in SQL files, arguments or logs"
+    },
+    {
+      "step": 13,
+      "action": "Approve runtime connection. Verify privileges and readiness; exercise CRUD, row locks, category updates, action publication/confirmation/cancellation and audit RETURNING. Use synthetic rollback-only probes for denied operations; no schema owner credential in Render"
+    },
+    {
+      "step": 14,
+      "action": "Only after checks: configure actual owner ID and runtime URL on Render, APP_ENV=production and AI_ENABLED=false; deployment needs separate approval"
+    }
+  ],
+  "rerun_policy": [
+    "Each baseline/migration owns its BEGIN/COMMIT. Any error stops the client and rolls back the failed transaction. Never auto-retry an uncertain commit.",
+    "Before resume classify state as empty, exact baseline, baseline+001, +002, or fully ready +003. Compare catalog state and saved reviewed file hashes before skipping a committed stage.",
+    "Ordinary Apply still refuses every nonempty application schema. Only the explicit ResumeAfter002 mode may accept the pinned exact empty after002 contract; it runs 003/readiness/seed/NOLOGIN-role only. Any other intermediate or completed state requires separate inspection and approval.",
+    "Execute SQL files without splitting on semicolons: PL/pgSQL bodies contain semicolons. Do not wrap files that already contain BEGIN/COMMIT in another transaction.",
+    "Demo seed is serialized with an advisory transaction lock, skips exact existing rows, and refuses duplicate or modified demo rows. No audit truncation/deletion or trigger disabling."
+  ],
+  "privilege_caveats": [
+    "UPDATE(users.created_at) is a real write privilege needed for the current owner row lock; eliminating it needs a separately reviewed locking design, not a broader grant.",
+    "Table grants do not enforce per-user row isolation: owner scope remains enforced by backend queries. RLS is separate future work.",
+    "Schema readiness reads catalogs; no DDL, pg_read_all_data, superuser or role membership is required. Confirm catalog visibility as the final runtime role before deployment.",
+    "No blanket ALL, UPDATE transactions, sequence UPDATE/setval, audit UPDATE/DELETE/TRUNCATE, ownership or broad future default grants. The two trigger functions are explicitly executable; creating/changing triggers is forbidden.",
+    "Do not create runtime through the default Neon Console/API admin-role flow. SQL-created role must have no neon_superuser membership."
+  ],
+  "migration_sha256": {
+    "001_expense_messages.sql": "75a15b4dc66b0e6c466967af9affe8cd9440842359a2bcced88f0902250d1f33",
+    "002_transaction_type_date.sql": "27ef9d447c768203931f41e08417cfe96dd0a2ea4eaaf4bb1b41c4e9f87987cb",
+    "003_ai_actions.sql": "87c8dbfeedf2c73ce0e53ae0edd78771f534a9b085389be7e0cd9420e63dff41"
+  },
+  "validation_limits": "121 latest local targeted checks passed, but the standalone PostgreSQL lab does not model Neon rejection of prehashed password input. Cloud Provision failed; runtime identity not yet verified. AI remains disabled. No automatic retry or credential overwrite.",
+  "last_known_cloud_state": {
+    "date": "2026-12-06",
+    "migrations": "baseline and 001/002/003 committed and readiness verified",
+    "demo": "one synthetic owner id=1, three categories, three transactions; income=1200.00 expense=283.40 balance=916.60",
+    "render_app": "NOLOGIN; minimum effective privileges unchanged",
+    "provision": "one failed attempt; candidate encrypted runtime slot and immutable intent retained outside repository; do not retry",
+    "next": "docs/lesson13-checkpoint.md"
+  },
+  "resume_after002": {
+    "authorization": "Not authorized for cloud in this local preparation step. Separate user approval required before invoking the future command.",
+    "future_powershell_command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\Protect-NeonDemoCredential.ps1 -Mode ValidateStored -Role owner -Action ResumeAfter002 -CaFile .\\.tools\\neon-trusted-ca.pem -Approval APPROVE-ISOLATED-NEON-RESUME-AFTER-002",
+    "approval_token": "APPROVE-ISOLATED-NEON-RESUME-AFTER-002",
+    "before_connection": [
+      "Verify all 7 approved SQL hashes",
+      "Verify the pinned after002-schema.json SHA-256",
+      "Require a distinct resume approval token; normal Apply approval is insufficient",
+      "Use the existing owner DPAPI slot, scrub child environment, never fall back to .env"
+    ],
+    "read_only_preflight": [
+      "Actual libpq ssl_in_use, verify-full, approved CA identity, channel_binding=require; fixed direct endpoint/database/role; PostgreSQL 17 and session/current_user",
+      "Exact public relation inventory, owners/access methods/storage/RLS flags; full ordered column types/nullability/defaults/collations/identity/generated attributes",
+      "Exact constraint definitions/validation/deferral, full index definitions/status, sequence options/ownership and unused state (1,false)",
+      "Exact type/routine/rule/policy/inheritance inventory; no user triggers; internal FK-trigger definition identities and enabled state",
+      "No residual 003 functions/tables/indexes/triggers, including recognized names outside public; no render_app; all 3 application tables empty",
+      "Require trusted public schema ownership/CREATE ACLs, effective CREATE roles and no delegated owner memberships; reject temporary objects"
+    ],
+    "reference": "after002-schema.json",
+    "reference_sha256": "835ea9b26a9808dacddc4a83acbd8c0262f9590bce4c9d169ea4653a0a82f131",
+    "consistency": "Structure and row/sequence checks share one REPEATABLE READ, READ ONLY transaction. No concurrent owner/admin DDL or DML is permitted during continuation. This snapshot does not lock out a malicious privileged administrator.",
+    "migration_search_path": {
+      "connection_only": "public,pg_temp",
+      "003_transaction_only": "SET LOCAL search_path = public, pg_temp immediately after existing BEGIN; only the in-memory execution payload gains this setting; the reviewed SQL file and its hash remain unchanged",
+      "system_resolution": "Omitted pg_catalog is implicitly searched before public; public is the explicit creation target. Explicit pg_temp last prevents temporary relation/type priority. PostgreSQL never searches pg_temp for functions/operators.",
+      "003_unqualified_objects": [
+        "transactions ALTER/version constraint",
+        "ai_transaction_version() trigger function and version trigger",
+        "ai_pending_actions table, users FK, unique/check constraints, owner/status index",
+        "ai_action_audit_log table, users/pending FKs, check constraints, action/time index, confirmed-event partial unique index",
+        "ai_audit_immutable() and both audit triggers; built-in types/functions/operators resolve via pg_catalog"
+      ],
+      "function_security": "Both PL/pgSQL functions are SECURITY INVOKER (prosecdef=false), have no dynamic SQL or unqualified table reads in their bodies, and are verified as owned by neondb_owner in public. No SECURITY DEFINER is introduced.",
+      "privileges": "No global/role/provider search_path changes, no CREATE grant in pg_catalog, and no expansion of owner rights. Superuser exists only as the isolated lab administrator; actual migration connection is non-superuser."
+    },
+    "execution": [
+      "Run only unchanged 003 via the shared real runner/stage executor",
+      "Require IDLE after confirmed commit and successful read-only stage verification",
+      "Run full compatible_schema readiness",
+      "Run approved demo-seed.sql and verify 1200.00/283.40/916.60, record actual users.id",
+      "Run approved runtime-role.sql; verify NOLOGIN, no memberships/admin flags, 184 effective column ACL checks plus table/sequence/function/database/schema privileges",
+      "Final read-only readiness/catalog/seed/ACL verification; close all connections; stop before Provision"
+    ],
+    "failure_policy": "Stop on any mismatch, SQL error, failed verification or unknown commit. No automatic retry, schema cleanup or destructive rollback. A failed transaction rolls back on connection close; committed earlier stages remain.",
+    "local_lab": {
+      "compose": "compose.neon-resume-lab.yaml",
+      "project": "ai-saas-neon-resume-lab",
+      "endpoint": "localhost:55436; hostaddr 127.0.0.1",
+      "postgres_major": 17,
+      "migration_user": "neondb_owner, NOSUPERUSER, no CREATE in pg_catalog",
+      "credentials": "synthetic only; production DPAPI slot never read by tests",
+      "adapter": "Test-only adapter replaces the cloud endpoint allowlist with exact localhost:55436. Actual libpq TLS checks, identity SQL and all runner stages/readiness/seed/ACL checks execute. No local endpoint CLI override exists in production.",
+      "legacy_reproduction": "Actual runner.run(apply), with the exact old connection options and raw SQL payload, commits baseline/001/002, then 003 fails 42501. Connection closure rolls back 003. The exact pinned after002 contract passes before fixed ResumeAfter002.",
+      "resources": "Separate new image/container/network/volumes. Container stopped after tests; Docker resources retained, never removed.",
+      "stopped": true
+    },
+    "tests": {
+      "targeted_suite": [
+        "tests/test_neon_runner.py",
+        "tests/test_neon_demo_target.py",
+        "tests/test_database_drivers.py",
+        "tests/test_neon_resume_lab.py",
+        "tests/test_credential_save.py"
+      ],
+      "result": "92 passed; one pre-existing pytest-asyncio/Python deprecation warning",
+      "positive": [
+        "old real runner failure/rollback -> exact after002 -> fixed resume (no baseline/001/002 replay)",
+        "full fixed Apply from empty schema",
+        "schema readiness; 5 tables/28 constraints/12 indexes/3 user triggers",
+        "version increments, append-only audit UPDATE/DELETE/TRUNCATE protections, confirmed-event uniqueness",
+        "1200.00 income / 283.40 expenses / 916.60 balance",
+        "NOLOGIN runtime exact effective privileges; real row locks work; DDL/role/sequence modification/audit mutation denied",
+        "real PowerShell wrapper with synthetic DPAPI storage passes ResumeAfter002 and separate approval to a no-network stdin test child"
+      ],
+      "negative": [
+        "empty/after001/after003 states",
+        "partial003 version/function/table objects and user trigger",
+        "altered default/type/constraint/index storage/sequence parameters/sequence ownership or sequence state",
+        "nonempty application rows; existing render_app; PUBLIC CREATE; residual003 function in another schema",
+        "disabled internal FK triggers",
+        "changed reviewed SQL hash or pinned structural reference; wrong/missing resume approval",
+        "TLS inactive/weakened sslmode or binding/unexpected CA parameter/endpoint/database/role; existing offline strict URI cases",
+        "temporary table cannot shadow public, and guard rejects the session"
+      ],
+      "artifacts": [
+        ".tools/neon-resume-regression.xml",
+        ".tools/neon-resume-lab-success.json",
+        ".tools/neon-full-apply-lab-success.json",
+        ".tools/neon-resume-final-check.xml"
+      ],
+      "final_focused_recheck": "47 runner/lab tests passed after diagnostic endpoint was changed to report the actual verified connection host; the local lab report now correctly says localhost."
+    },
+    "limits": [
+      "Cloud state has not been rechecked during this task. The future command must independently validate it before executing 003.",
+      "Provider-specific catalog/ownership/ACL or deparser differences intentionally block continuation; inspect rather than weaken the contract.",
+      "New contract is deliberately limited to exact after002, empty rows and unused sequences; it cannot resume an unknown seed/role commit.",
+      "Project/branch mapping still relies on the Console endpoint mapping plus allowlisted DNS/TLS; SQL cannot establish Neon Project ID by itself.",
+      "Existing minimum UPDATE(users.created_at) for row locking is a real write grant; tenant isolation remains enforced by backend rather than RLS."
+    ]
+  }
+}

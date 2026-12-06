@@ -12,13 +12,13 @@ import { transactionListReducer } from './transactionList.js';
 
 const loadSummary = (_, signal) => getSummary(signal);
 
-export default function App() {
+export default function App({ production = false }) {
   const [{ page, type }, dispatchList] = useReducer(transactionListReducer, { page: 0, type: 'all' });
   const setPage = (value) => dispatchList({ type: 'page', value });
   const loadTransactions = useCallback((page, signal) => getTransactionPage(page, signal, type), [type]);
   const [summaryVersion, setSummaryVersion] = useState(0);
   const [transactionsVersion, setTransactionsVersion] = useState(0);
-  const [password, setPasswordValue] = useState('');
+  const [password, setPasswordValue] = useState(production ? 'session' : '');
   const [authGeneration, setAuthGeneration] = useState(0);
   const [chatAuthError, setChatAuthError] = useState('');
   const authIdentity = useRef(0);
@@ -91,16 +91,16 @@ export default function App() {
       <p className="nav-label">РОБОЧИЙ ПРОСТІР</p>
       <nav aria-label="Основна навігація"><a className="nav-link active" href="#overview"><span aria-hidden="true">▦</span>Огляд фінансів</a>
         <a className="nav-link" href="#transactions-heading"><span aria-hidden="true">≡</span>Операції</a></nav>
-      <div className="sidebar-note"><span className="connection-dot" />Локальний простір<p>Ваші фінанси. Під вашим контролем.</p></div>
+      <div className="sidebar-note"><span className="connection-dot" />{production ? 'Захищений простір' : 'Локальний простір'}<p>Ваші фінанси. Під вашим контролем.</p></div>
       <div className="profile"><span className="profile-avatar">В</span><div><strong>Власний простір</strong><small>Навчальний dashboard</small></div></div>
     </aside>
-    <main id="overview"><header className="topbar"><span>Робочий простір <span className="breadcrumb-divider">/</span> <strong>Огляд</strong></span><span className="local-pill"><span className="connection-dot" />Локальний режим</span></header>
+    <main id="overview"><header className="topbar"><span>Робочий простір <span className="breadcrumb-divider">/</span> <strong>Огляд</strong></span><span className="local-pill"><span className="connection-dot" />{production ? 'Захищена сесія' : 'Локальний режим'}</span></header>
       <div className="main-content"><div className="page-heading"><div><p className="eyebrow">ВАШІ ФІНАНСИ, ЗРОЗУМІЛО</p><h1>Фінансовий огляд</h1><p>Усі операції та головні цифри — в одному місці.</p></div>
         <button className="button primary" onClick={() => refresh()} disabled={busy || adminPending}><span aria-hidden="true">↻</span>{busy ? 'Оновлюємо…' : 'Оновити дані'}</button></div>
         <SummaryCards resource={summary} onRetry={() => { setFinancialRevision((n) => n + 1); setSummaryVersion((n) => n + 1); }} />
         <div className="balance-notice"><span className="info-icon" aria-hidden="true">i</span><p><strong>Баланс є розрахунковим.</strong> Це різниця облікованих доходів і витрат, а не залишок на банківському рахунку.</p></div>
         <section className="panel admin-panel" aria-label="Адміністративний доступ">
-          <AdminAccess enabled={Boolean(password)} busy={adminPending} onPassword={setPassword} onExit={() => { setPassword(''); setSelected(null); }} />
+          {production ? <p>Захищена сесія адміністратора. AI тимчасово вимкнений.</p> : <AdminAccess enabled={Boolean(password)} busy={adminPending} onPassword={setPassword} onExit={() => { setPassword(''); setSelected(null); }} />}
           {chatAuthError && <p className="notice-error" role="alert">{chatAuthError}</p>}
         </section>
         <AiAnalysisPanel password={password} pending={adminPending} runAdmin={runAdmin}

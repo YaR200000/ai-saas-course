@@ -1,0 +1,6 @@
+FROM postgres:17-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+COPY tls-entrypoint.sh /usr/local/bin/smoke-tls-entrypoint
+RUN chmod 755 /usr/local/bin/smoke-tls-entrypoint
+ENTRYPOINT ["smoke-tls-entrypoint"]
+CMD ["postgres"]
