@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import func, select, true
 
-from app.database import create_database_engine, create_session_factory
+from app.database import create_database_engine, create_session_factory, database_configuration_code
 from app.models import Category, Transaction
 from app.schemas import AiAnalysisResponse, GeminiAnalysis, SummaryResponse, TransactionCreate, TransactionResponse
 from app.schema_readiness import check_schema_ready
@@ -46,8 +46,10 @@ async def lifespan(application: FastAPI):
     application.state.admin_password = password.encode("utf-8") if password.strip() else None
     try:
         engine = create_database_engine()
-    except Exception:
-        raise RuntimeError("API database configuration is invalid.") from None
+    except Exception as error:
+        code = database_configuration_code(error)
+        logger.error("API database configuration is invalid. [%s]", code)
+        raise RuntimeError("API database configuration is invalid. [" + code + "]") from None
     application.state.gemini = None
     application.state.chat_runtime = ChatRuntime()
     try:
