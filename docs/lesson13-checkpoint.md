@@ -1,6 +1,10 @@
 # Урок 13: контрольна точка
 
-Дата: 2026-12-06. Гілка: `deploy/render`. Попередній checkpoint: `6d6d68a450bd67b6c0028cff70b0a86f0778ab91`. Neon runtime-автентифікацію успішно завершено; Render ще НЕ розгорнуто. Поточний дозвіл: документація, локальні перевірки та commit/push. Перенесення секрету й deployment потребують наступного погодження.
+Дата: **07.12.2026**. Гілка: `deploy/render`. Урок завершено в погодженому обсязі deployment із вимкненим production AI.
+Розгорнутий application commit: `2f2ad74aabd19408e84135885c5b5da44b0abf58`.
+URL: https://ai-saas-course-30y5.onrender.com. Render Free, Frankfurt, Docker Web Service: **Your service is live**.
+Хмарні результати підтверджені користувачем; фіналізація документації не виконувала нових deployment чи запитів до Neon.
+Історія підготовки й runtime recovery нижче не є інструкцією повторювати Provision.
 
 ## Виконано
 
@@ -32,12 +36,45 @@
 - Додаткові 4 цільові owner recovery тести пройдено: distinct approvals, temporary NOLOGIN → reset fixture → LOGIN → RuntimeIdentity, блокування повтору та unknown commit. Попередні 121 локальні перевірки не моделювали специфічне обмеження Neon на готові verifiers.
 - Під час підготовки до Render нові Neon-запити та повні suites не виконувалися. Дві offline approval перевірки повторно пройдено; синтаксис clipboard helper перевірено без копіювання секрету. Git/secret audit виконується перед commit; результат push повідомляється окремо.
 
-## Завершене відновлення і наступні дії
+## Завершене відновлення
 
 1. Історичний блокер SCRAM обійдено погодженим офіційним CLI Reset; runtime реально працює. Новий Provision не потрібен.
-2. Використати точні параметри та env із [deploy.md](deploy.md), звірити фактичний Render hostname.
-3. Після окремого погодження перенести runtime DATABASE_URL через підготовлений DPAPI→clipboard helper; лише схема URI змінюється на `postgresql+psycopg`. Clipboard ще не заповнювався.
-4. Окремо погодити перший Render deployment та HTTPS acceptance checks. Не запускати Apply, ResumeAfter002, seed або Provision. Startup лише перевіряє schema readiness.
+2. Runtime DATABASE_URL перенесено через виправлений DPAPI→clipboard helper. Credentials у Git відсутні.
+3. Render deployment та браузерне приймання завершено. Не повторювати Apply, ResumeAfter002, seed або Provision. Startup лише перевіряє schema readiness.
+
+## Фінальне приймання та домашнє завдання
+
+| Критерій за наявними матеріалами уроку | Результат |
+| --- | --- |
+| GitHub → Docker Web Service на Render | Виконано; Dockerfile.render, context `.`, Command override відсутній, Auto-Deploy Off |
+| Запуск HTTP-сервера | Виконано; `0.0.0.0:10000`, один worker, startup/readiness успішні |
+| Production env та PostgreSQL | Виконано; Neon runtime-role, verify-full, channel binding; секрети поза Git |
+| Public HTTPS URL та Health Check | Виконано; `/health` → `{"status":"ok"}` |
+| Захищений API | GET `/api/transactions` без session → 401, `{"detail":"Authentication required"}` |
+| Авторизація і React Dashboard | Виконано; три демонстраційні транзакції з Neon |
+| Контрольні фінансові дані | 1200,00 UAH доходів; 283,40 UAH витрат; 916,60 UAH баланс |
+| Захисні заголовки | Підтверджено no-store, same-origin referrer policy, nosniff, DENY |
+| LLM key / production AI | Свідомий погоджений виняток: `AI_ENABLED=false`; ключ не потрібен, production AI не активовано |
+| Інструкції, env без секретів, діагностика, обмеження | Оновлено в [deploy.md](deploy.md) |
+
+Первинний повний текст домашнього завдання в репозиторії не знайдено. Таблиця звіряє наявні deployment-критерії та підтвердження користувача; буквальна відповідність невідомим додатковим вимогам не заявляється.
+Перелічені deployment-критерії виконані; production AI не видається за перевірений у хмарі.
+
+## Фінальні цільові перевірки й оптимізація
+
+- 125 regression-тестів пройдено: fresh-process import guard при production AI off навіть із тестовим key, локальний AI через mock transport, production security, health та захищені API.
+- 9 цільових тестів clipboard helper пройдено на синтетичних fixtures.
+- При 0.1 CPU / 512 MiB RAM та окремій локальній PostgreSQL: startup **81,5 → 36,2 с**, пік RAM **≈253 → ≈163 MiB**. Це локальні виміри, не хмарні метрики.
+- Host/Origin/Fetch Metadata/session/CSRF, TLS і channel binding не послаблено. Нові startup logs — фіксований текст без секретів; OOM/restarts у локальній перевірці відсутні.
+- Clipboard commit: `a1ee61c8f1ea902c8b6207fbac3485e382ea0e78`; startup commit: `2f2ad74aabd19408e84135885c5b5da44b0abf58`. Обидва раніше pushed до `origin/deploy/render` зі звіренням HEAD.
+- Нові діагностичні Docker resources видалено; історичні lab artifacts не слід плутати з ними. Тести під час документаційної фіналізації не повторювалися.
+- `DB_URL_INVALID` усунено після виправлення helper; виправлено PowerShell variable collision, clipboard readback та фактичний Render hostname. Безумовні важкі AI-імпорти усунено.
+- Точну першопричину всіх Render timeout не встановлено. Невідповідність Host як причина конкретного health failure та зовнішній перехід із `Sec-Fetch-Site: cross-site` як причина попереднього `Invalid request` залишаються гіпотезами. Деталі — у [deploy.md](deploy.md).
+
+## Наступна дія
+
+Підготувати PR `deploy/render` → `main` для review та погодженого merge, після чого повернутися до екзаменаційного проєкту №2 (захист 15.12.2026).
+Новий deployment, повторний Provision/Apply/ResumeAfter002/seed і зміни зовнішніх наставницьких документів не потрібні для цього завершення.
 
 ## Обмеження
 
