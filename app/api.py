@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    startup_logger = logging.getLogger("uvicorn.error")
+    startup_logger.info("startup_lifespan_begin")
     # Never load .env on import, start polling, create tables or run migrations.
     if getattr(application.state, "production", False):
         from app.production import Settings, Sessions
@@ -45,7 +47,9 @@ async def lifespan(application: FastAPI):
     password = os.getenv("ADMIN_PASSWORD", "")
     application.state.admin_password = password.encode("utf-8") if password.strip() else None
     try:
+        startup_logger.info("startup_db_engine_begin")
         engine = create_database_engine()
+        startup_logger.info("startup_db_engine_complete")
     except Exception as error:
         code = database_configuration_code(error)
         logger.error("API database configuration is invalid. [%s]", code)
@@ -53,8 +57,10 @@ async def lifespan(application: FastAPI):
     application.state.gemini = None
     application.state.chat_runtime = ChatRuntime()
     try:
+        startup_logger.info("startup_db_readiness_begin")
         async with asyncio.timeout(30):
             await check_schema_ready(engine)
+        startup_logger.info("startup_db_readiness_complete")
         application.state.session_factory = create_session_factory(engine)
         application.state.ai_limiter = AnalysisLimiter(20)
         key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -70,6 +76,7 @@ async def lifespan(application: FastAPI):
                 application.state.chat_runtime.configure(key, settings, application.state.session_factory)
             except Exception:
                 logger.error("chat_configuration_unavailable")
+        startup_logger.info("startup_ready")
         yield
     finally:
         # Shield shutdown itself, not only compute: never dispose the engine

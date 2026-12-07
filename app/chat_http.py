@@ -13,10 +13,7 @@ from pydantic import Field, ValidationError, field_validator
 
 from app.ai_analysis import KYIV, kyiv_now
 from app.ai_action_schemas import ActionResponse
-from app.chat_memory import ChatMemory
-from app.chat_tool_executor import FinancialToolExecutor
 from app.chat_types import ChatFailure, Contract
-from app.gemini_chat_client import GeminiChatClient
 from app.security import require_admin
 
 logger = logging.getLogger(__name__)
@@ -109,6 +106,12 @@ class ChatRuntime:
         self.requests = set()
 
     def configure(self, key, settings, session_factory):
+        startup_logger = logging.getLogger("uvicorn.error")
+        startup_logger.info("startup_chat_import_begin")
+        from app.chat_memory import ChatMemory
+        from app.chat_tool_executor import FinancialToolExecutor
+        from app.gemini_chat_client import GeminiChatClient
+        startup_logger.info("startup_chat_import_complete")
         self.adapter = GeminiChatClient(key, settings)
         self.memory = ChatMemory(_MeteredModel(self.adapter, self.limiter), FinancialToolExecutor(session_factory))
         self.cleanup_task = asyncio.create_task(self._maintenance())

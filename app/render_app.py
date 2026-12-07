@@ -1,4 +1,8 @@
 """Production adapter: shared routes/lifespan, authenticated API and SPA."""
+if __name__ == "__main__":
+    # Fixed text only; visible before third-party imports and logging setup.
+    print("startup_imports_begin", flush=True)
+
 import asyncio
 import hmac
 import logging
@@ -125,10 +129,13 @@ async def http_error(request, error):
 
 
 if __name__ == "__main__":
+    print("startup_imports_complete", flush=True)
     import uvicorn
     import sys
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    print("startup_settings_begin", flush=True)
     settings = Settings.load()
+    print("startup_settings_complete", flush=True)
     uvicorn.run(app, host="0.0.0.0", port=settings.port, workers=1,
                 proxy_headers=False, access_log=False)

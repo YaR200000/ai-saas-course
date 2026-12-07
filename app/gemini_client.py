@@ -5,8 +5,6 @@ import json
 import os
 import re
 
-from google import genai
-from google.genai import errors, types
 import httpx
 
 from app.ai_prompt import SYSTEM_INSTRUCTION
@@ -37,6 +35,11 @@ class GeminiSettings:
 
 class GeminiClient:
     def __init__(self, key, settings):
+        import logging
+        logging.getLogger("uvicorn.error").info("startup_ai_sdk_import_begin")
+        from google import genai
+        from google.genai import types
+        logging.getLogger("uvicorn.error").info("startup_ai_sdk_import_complete")
         self.settings = settings
         self.client = genai.Client(
             api_key=key, vertexai=False,
@@ -55,6 +58,7 @@ class GeminiClient:
             self.client.close()
 
     async def analyze(self, payload):
+        from google.genai import errors, types
         try:
             async with asyncio.timeout(self.settings.timeout):
                 response = await self.async_client.models.generate_content(
