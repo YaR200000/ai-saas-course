@@ -1,0 +1,29 @@
+name: ai-saas-neon-driver-lab
+services:
+  db:
+    build:
+      context: ./smoke
+      dockerfile: Dockerfile.postgres
+    entrypoint: ["/bin/sh", "/lab/tls.sh"]
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/tls/server.crt", "-c", "ssl_key_file=/tls/server.key", "-c", "hba_file=/lab/pg_hba.conf"]
+    environment:
+      POSTGRES_DB: neondb
+      POSTGRES_USER: neondb_owner
+      POSTGRES_PASSWORD: synthetic-driver-lab-only
+    ports: ["127.0.0.1:55434:5432"]
+    volumes:
+      - lab-db:/var/lib/postgresql/data
+      - lab-tls:/tls
+      - ./deployment/neon-demo/lab:/lab:ro
+  plain:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: neondb
+      POSTGRES_USER: neondb_owner
+      POSTGRES_PASSWORD: synthetic-driver-lab-only
+    ports: ["127.0.0.1:55435:5432"]
+    volumes: ["lab-plain:/var/lib/postgresql/data"]
+volumes:
+  lab-db:
+  lab-tls:
+  lab-plain:

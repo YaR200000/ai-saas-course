@@ -46,7 +46,7 @@ async def api(monkeypatch, database, transport_factory):
     monkeypatch.setattr("app.api.check_schema_ready", AsyncMock())
     monkeypatch.setattr("app.api.create_session_factory", lambda _: database.context.session_factory)
     monkeypatch.setattr("app.api.GeminiClient", lambda *args: SimpleNamespace(aclose=AsyncMock()))
-    monkeypatch.setattr("app.chat_http.GeminiChatClient", lambda *args: adapter)
+    monkeypatch.setattr("app.gemini_chat_client.GeminiChatClient", lambda *args: adapter)
     async with lifespan(app):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=("127.0.0.1", 40000)),
                                      base_url="http://127.0.0.1:8000", headers=AUTH) as client:

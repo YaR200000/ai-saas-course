@@ -1,0 +1,59 @@
+# REVIEW ONLY: creates separate resources. Never loads .env.
+# Run only after approval: docker compose --env-file smoke/empty.env -f compose.render-smoke.yaml up --build
+name: ai-saas-render-smoke
+services:
+  db:
+    build:
+      context: ./smoke
+      dockerfile: Dockerfile.postgres
+    environment:
+      POSTGRES_DB: render_smoke
+      POSTGRES_USER: smoke_admin
+      POSTGRES_PASSWORD: synthetic-smoke-db-only
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/tls/server.crt", "-c", "ssl_key_file=/tls/server.key"]
+    volumes:
+      - smoke-db:/var/lib/postgresql/data
+      - smoke-tls:/tls
+      - ./smoke/000_baseline.sql:/docker-entrypoint-initdb.d/000_baseline.sql:ro
+      - ./migrations/001_expense_messages.sql:/docker-entrypoint-initdb.d/001.sql:ro
+      - ./migrations/002_transaction_type_date.sql:/docker-entrypoint-initdb.d/002.sql:ro
+      - ./migrations/003_ai_actions.sql:/docker-entrypoint-initdb.d/003.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U smoke_admin -d render_smoke"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.render
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://smoke_admin:synthetic-smoke-db-only@db/render_smoke?sslmode=verify-full&channel_binding=require
+      DATABASE_SSL_ROOT_CERT: /tls/server.crt
+      API_ALLOWED_USER_ID: "1"
+      ADMIN_USERNAME: smoke-admin
+      ADMIN_PASSWORD: synthetic-admin-password-only
+      ADMIN_SESSION_SECRET: synthetic-smoke-session-secret-not-for-production-000000000000
+      APP_PUBLIC_ORIGIN: https://localhost:8443
+      APP_ALLOWED_HOSTS: localhost:8443
+      PORT: "10000"
+      AI_ENABLED: "false"
+      ADMIN_SESSION_TTL_SECONDS: "60"
+      SSL_CERT_FILE: /tls/server.crt
+    volumes:
+      - smoke-tls:/tls:ro
+    depends_on:
+      db:
+        condition: service_healthy
+  https:
+    image: caddy:2
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./smoke/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - web
+volumes:
+  smoke-db:
+  smoke-tls:

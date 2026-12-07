@@ -5,6 +5,9 @@ from fastapi import HTTPException, Request
 
 
 async def require_admin(request: Request):
+    if getattr(request.app.state, "production", False):
+        from app.production import require_session
+        return await require_session(request)
     expected = request.app.state.admin_password
     if expected is None:
         raise HTTPException(503, "Writing is disabled.")

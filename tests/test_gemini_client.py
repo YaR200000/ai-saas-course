@@ -40,7 +40,7 @@ def transport_factory(monkeypatch):
             assert options.base_url == "https://generativelanguage.googleapis.com"
             options.httpx_async_client = async_client
             return original(**kwargs)
-        monkeypatch.setattr("app.gemini_client.genai.Client", construct)
+        monkeypatch.setattr("google.genai.Client", construct)
         client = GeminiClient("synthetic-key", GeminiSettings("gemini-3.8-flash", timeout, 20))
         close = client.aclose
         async def close_all():

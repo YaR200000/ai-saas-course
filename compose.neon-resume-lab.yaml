@@ -1,0 +1,20 @@
+name: ai-saas-neon-resume-lab
+services:
+  db:
+    build:
+      context: ./smoke
+      dockerfile: Dockerfile.postgres
+    entrypoint: ["/bin/sh", "/lab/tls.sh"]
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/tls/server.crt", "-c", "ssl_key_file=/tls/server.key", "-c", "hba_file=/lab/pg_hba.conf"]
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: lab_admin
+      POSTGRES_PASSWORD: synthetic-resume-admin-only
+    ports: ["127.0.0.1:55436:5432"]
+    volumes:
+      - resume-db:/var/lib/postgresql/data
+      - resume-tls:/tls
+      - ./deployment/neon-demo/lab:/lab:ro
+volumes:
+  resume-db:
+  resume-tls:

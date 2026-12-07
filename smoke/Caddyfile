@@ -1,0 +1,9 @@
+https://localhost:8443 {
+    tls internal
+    reverse_proxy web:10000
+}
+
+# Unknown Host must fail explicitly rather than return an empty default 200.
+https://:8443 {
+    respond "Forbidden" 403
+}

@@ -1,0 +1,224 @@
+{
+  "status": "BLOCKED_after_one_cloud_attempt_do_not_repeat_provision",
+  "scope": "Lesson 13 task 8 only. Never run migrations/seed during Provision. No automatic retry, password rotation, file overwrite or resource cleanup.",
+  "target": {
+    "project": "ai-saas-render-demo",
+    "project_id": "withered-glade-11873301",
+    "branch": "production",
+    "direct_host": "ep-frosty-dawn-bgjw627n.c-9.eu-central-1.aws.neon.tech",
+    "database": "neondb",
+    "owner": "neondb_owner",
+    "runtime": "render_app",
+    "api_allowed_user_id": 1
+  },
+  "preflight": [
+    "Verify approved SQL hashes, existing owner slot and ACL; scrub child environment; no .env or PG connection overrides",
+    "Require exact allowed endpoint/database/owner, PostgreSQL 17 and actual libpq TLS with verify-full, explicit CA and channel_binding=require",
+    "Refuse existing runtime cipher OR immutable runtime.provision-state.json before connection and password generation",
+    "Require NOLOGIN/NOINHERIT and no admin flags/memberships, exact effective table/column/sequence/function/database/schema privileges and no application ownership",
+    "Full schema readiness, reviewed stage 003 definitions, expected synthetic demo counts/totals and internal users.id=1",
+    "Fail closed if statement/duration/sampling/audit/debug/auto-explain logging or error bind logging can expose secret material; do not change global logging settings"
+  ],
+  "ordered_execution": [
+    "CreateNew immutable runtime.provision-state.json in the protected credential directory outside the repository; fsync and verify ACL before generating a password",
+    "Generate a fresh 48-byte secrets.token_urlsafe password (384 bits of source entropy); libpq encrypt_password with scram-sha-256; validate SCRAM algorithm/iterations/salt/key lengths",
+    "Encode the strict runtime URI as UTF-16LE; current-user Windows DPAPI encrypt and verify roundtrip",
+    "CreateNew runtime.connection.dpapi (hex DPAPI blob compatible with PowerShell ConvertTo-SecureString); fsync, ACL verification, readback and DPAPI decryption equality before changing the role",
+    "Record role_update_attempt_started in a credential-free journal",
+    "In one PostgreSQL transaction bind the SCRAM verifier to a transaction-local private setting, then execute the fixed DO block that alters only render_app LOGIN/PASSWORD. No secret literal in submitted SQL; exception handler removes dynamic SQL error context",
+    "In one PostgreSQL transaction bind the SCRAM verifier to a transaction-local private setting, then execute the fixed DO block that alters only render_app LOGIN/PASSWORD. Use pg_catalog-qualified built-ins. No secret literal in submitted SQL; catch ordinary errors and query_canceled/assert_failure with a fresh generic exception to remove dynamic SQL error context.",
+    "Separately invoke RuntimeIdentity through the real runtime DPAPI slot; force default_transaction_read_only=on and verify role identity, TLS, full readiness, privileges and synthetic totals"
+  ],
+  "credential_store": {
+    "directory": "%LOCALAPPDATA%\\ai-saas-course\\neon-render-demo",
+    "encrypted_slot": "runtime.connection.dpapi",
+    "immutable_intent": "runtime.provision-state.json",
+    "acl": "Directory inheritance disabled; owner is the current user; only current-user SID and SYSTEM have FullControl. Files may inherit only these entries. Reject extra principals, reparse paths and unexpected ownership; never repair ACL automatically.",
+    "secret_channels": "Private child stdin and process memory only. Never a plaintext file, environment variable, process argument, stdout/stderr, metadata journal or report. DPAPI data remains encrypted on disk."
+  },
+  "recovery": [
+    "There is no atomic transaction across PostgreSQL and the Windows filesystem. The verified durable cipher always precedes the role update; an immutable intent blocks every repeat even if the cipher is later lost.",
+    "Failure before cipher verification: no role mutation; retain intent and any partial cipher, stop. Do not remove files or regenerate automatically.",
+    "Failure inside the role transaction before commit: normal rollback on connection close; retain cipher/intent and inspect read-only. Do not infer a commit from a journal label.",
+    "Lost commit acknowledgement or failed post-commit verification/journal: retain cipher/intent, stop. Inspect catalog LOGIN/privileges read-only, then try RuntimeIdentity using the existing cipher only. No new password.",
+    "LOGIN=true with valid existing cipher: RuntimeIdentity can confirm the actual outcome without ALTER ROLE. Operator reconciliation requires separate review; Provision stays blocked.",
+    "LOGIN=true with externally lost/corrupt cipher: stop. Do not reset a password, delete the role or recreate a slot automatically. Recovery would require a separately approved credential rotation procedure.",
+    "Power loss and physical storage failure remain outside cross-system atomicity guarantees. Back up the DPAPI-protected store with its Windows profile; copying its blob alone to another account/machine is not a plaintext export."
+  ],
+  "render_environment": [
+    {
+      "name": "DATABASE_URL",
+      "value": "<runtime-secret-uri-with-postgresql+psycopg-scheme>",
+      "required": true,
+      "purpose": "render_app only; exact direct host/neondb; sslmode=verify-full&channel_binding=require; never owner credentials"
+    },
+    {
+      "name": "DATABASE_SSL_ROOT_CERT",
+      "value": "/etc/ssl/certs/ca-certificates.crt",
+      "required": true,
+      "purpose": "Trusted CA file in the Docker image; Dockerfile.render already sets this default"
+    },
+    {
+      "name": "APP_ENV",
+      "value": "production",
+      "required": true,
+      "purpose": "Enable fail-closed production settings"
+    },
+    {
+      "name": "API_ALLOWED_USER_ID",
+      "value": "1",
+      "required": true,
+      "purpose": "Internal users.id of the approved synthetic demo owner"
+    },
+    {
+      "name": "ADMIN_USERNAME",
+      "value": "<admin-username>",
+      "required": true,
+      "purpose": "Nonempty administrator username, at most 128 characters"
+    },
+    {
+      "name": "ADMIN_PASSWORD",
+      "value": "<unique-admin-password>",
+      "required": true,
+      "purpose": "Unique secret, 16..1024 characters; distinct from DB credentials"
+    },
+    {
+      "name": "ADMIN_SESSION_SECRET",
+      "value": "<random-session-secret>",
+      "required": true,
+      "purpose": "Independent random secret at least 43 characters for session signatures"
+    },
+    {
+      "name": "APP_PUBLIC_ORIGIN",
+      "value": "https://<service>.onrender.com",
+      "required": true,
+      "purpose": "Canonical HTTPS origin with no trailing slash/path/query/fragment"
+    },
+    {
+      "name": "APP_ALLOWED_HOSTS",
+      "value": "<service>.onrender.com",
+      "required": true,
+      "purpose": "Exact lowercase comma-separated allowed hostnames; must contain the origin netloc"
+    },
+    {
+      "name": "PORT",
+      "value": "10000",
+      "required": true,
+      "purpose": "Use Render PORT; application binds 0.0.0.0; integer 1..65535"
+    },
+    {
+      "name": "AI_ENABLED",
+      "value": "false",
+      "required": true,
+      "purpose": "Production AI remains disabled; the production entrypoint rejects any other value"
+    },
+    {
+      "name": "ADMIN_SESSION_TTL_SECONDS",
+      "value": "3600",
+      "required": false,
+      "purpose": "Optional session lifetime, 60..86400 seconds"
+    },
+    {
+      "name": "GEMINI_API_KEY",
+      "value": "<future-gemini-secret-not-set-now>",
+      "required": false,
+      "purpose": "Not required while production AI is disabled; LLM_API_KEY is not read by current code"
+    },
+    {
+      "name": "GEMINI_MODEL",
+      "value": "<optional-approved-model>",
+      "required": false,
+      "purpose": "Optional validated configuration; no AI calls in this task"
+    },
+    {
+      "name": "GEMINI_TIMEOUT_SECONDS",
+      "value": "30",
+      "required": false,
+      "purpose": "Optional validated timeout, 1..120"
+    },
+    {
+      "name": "GEMINI_DAILY_LIMIT",
+      "value": "20",
+      "required": false,
+      "purpose": "Optional validated limit, 1..1000; not a restart-safe production spending guard"
+    }
+  ],
+  "future_manual_render_transfer": "Not executed here. A future separately approved local transfer should decrypt/validate the runtime slot only in memory, change only postgresql:// to postgresql+psycopg://, and paste directly into the masked Render DATABASE_URL value field. Do not print/export a plaintext URI. If using the OS clipboard, disable history/cloud sync first and clear it immediately after pasting. Use Dashboard Save only when deployment is not yet approved; do not import the working .env. BOT_TOKEN and frontend VITE secrets are unnecessary.",
+  "sources": [
+    "https://render.com/docs/configure-environment-variables",
+    "https://render.com/docs/web-services#port-binding"
+  ],
+  "validation": {
+    "status": "complete_local_only",
+    "lab": "Existing ai-saas-neon-resume-lab; localhost/127.0.0.1:55436 only; non-superuser migration/provision owner; synthetic DPAPI storage under OS temp; actual wrapper and runner with test-only network adapter; no production local-target override",
+    "latest_unique_tests_passed": 121,
+    "provision_lab_scenarios": 25,
+    "offline_provision_invariants": 26,
+    "other_targeted_regressions": 70,
+    "lab_stopped": true,
+    "docker_resources_deleted": false,
+    "secret_leak_scan": "Actual generated synthetic runtime password, URI and SCRAM marker absent from captured stdout/stderr, safe journal, temp-store files and Docker PostgreSQL logs. The final Docker log marker scan also passed.",
+    "fault_coverage": [
+      "partial cipher write",
+      "saved-file ACL failure",
+      "rollback before commit",
+      "actual query cancellation inside DO",
+      "simulated lost acknowledgement after actual commit",
+      "post-commit verification failure",
+      "post-commit journal failure",
+      "external loss of synthetic cipher with durable intent retained",
+      "existing slot/intent before connection or password generation",
+      "LOGIN/admin/INHERIT/membership/ownership/privilege/schema/demo mismatch",
+      "bad CA/hostname/no TLS/weak binding/unavailable channel binding/extra directory ACL principal",
+      "all secret logging policy settings"
+    ],
+    "artifacts": [
+      ".tools/neon-provision-validation.json",
+      ".tools/neon-provision-lab-success.json",
+      ".tools/neon-provision-regression.xml",
+      ".tools/neon-provision-final-check.xml",
+      ".tools/neon-provision-security-final.xml",
+      ".tools/neon-provision-qualified-sql-final.xml"
+    ],
+    "initial_fixture_correction": "Two offline mock Target fixtures lacked libpq_parameters; corrected and independently rerun successfully. No cloud or production failure.",
+    "warnings": "Existing pytest-asyncio/Python event loop policy deprecation only. Full backend/frontend suites not rerun."
+  },
+  "changed_files": [
+    "scripts/neon_demo_runner.py",
+    "scripts/neon_apply_checks.py",
+    "scripts/neon_provision.py",
+    "scripts/Protect-NeonDemoCredential.ps1",
+    "scripts/NeonCredentialAcl.ps1",
+    "tests/neon_provision_lab_runner.py",
+    "tests/neon_provision_wrapper_harness.ps1",
+    "tests/test_neon_provision.py",
+    "tests/test_neon_provision_lab.py",
+    "deployment/neon-demo/provision-plan.json"
+  ],
+  "limits": [
+    "One cloud Provision attempted after local validation; failure at role update. Latest read-only check: NOLOGIN, candidate runtime DPAPI and immutable intent present. No repeat authorized; see docs/lesson13-checkpoint.md.",
+    "The lab adapter is test-only and refuses any network target other than loopback:55436; production CLI exposes no lab target option.",
+    "Windows DPAPI depends on the current user/profile/machine; actual credentials remain outside the repository. No plaintext fallback/export was created.",
+    "The PostgreSQL/filesystem boundary cannot provide an atomic distributed commit. Durable cipher precedes ALTER ROLE, immutable intent prevents repeated generation; externally lost credentials require separate human-approved recovery.",
+    "Known PostgreSQL logging channels are checked fail-closed; provider internals/privileged OS administrators remain outside client control.",
+    "The existing UPDATE(users.created_at) row-lock grant is preserved; per-user isolation remains backend-enforced rather than RLS."
+  ],
+  "historical_commands_not_authorized_for_repeat": {
+    "provision_once": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\Protect-NeonDemoCredential.ps1 -Mode ValidateStored -Role owner -Action Provision -CaFile .\\.tools\\neon-trusted-ca.pem -Approval APPROVE-ISOLATED-NEON-DDL",
+    "runtime_readonly": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\Protect-NeonDemoCredential.ps1 -Mode ValidateStored -Role runtime -Action RuntimeIdentity -CaFile .\\.tools\\neon-trusted-ca.pem"
+  },
+  "cloud_checkpoint": {
+    "date": "2026-12-06",
+    "actual_provision_attempts": 1,
+    "preflight_passed": true,
+    "last_status": "role_update_attempt_started",
+    "commit_confirmed": false,
+    "render_app": "NOLOGIN; least privileges unchanged; no admin flags or memberships",
+    "runtime_dpapi_slot": "candidate encrypted credentials saved and verified outside repository; retain unchanged",
+    "immutable_provision_intent": "present outside repository; retain unchanged; blocks repeat",
+    "runtime_identity": "not executed after failed Provision",
+    "blocker": "Neon SQL password changes reject supplied SCRAM/MD5 verifiers. Original server error details were suppressed; documented incompatibility matches the failure phase.",
+    "source": "https://neon.com/docs/manage/roles#manage-roles-with-sql",
+    "next": "Separate approval for Neon-compatible recovery; no automatic Provision, password generation, rotation, slot overwrite/removal or Render transfer."
+  }
+}

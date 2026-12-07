@@ -1,0 +1,17 @@
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /build
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.12-slim
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATABASE_SSL_ROOT_CERT=/etc/ssl/certs/ca-certificates.crt
+COPY requirements.txt constraints-runtime.txt ./
+RUN PIP_CONFIG_FILE=/dev/null python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --only-binary=:all: --no-cache-dir -r requirements.txt && python -m pip check
+COPY app/ ./app/
+COPY --from=frontend /build/dist ./frontend/dist/
+RUN useradd --create-home --uid 10001 web
+USER web
+CMD ["python", "-m", "app.render_app"]
